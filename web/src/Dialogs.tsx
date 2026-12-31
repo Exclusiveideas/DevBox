@@ -48,13 +48,13 @@ export function Projects({ work, onOpen, onZip, onDownload, onClose }: { work: W
           <li key={project.id} className={project.id === work.about?.id ? "on" : ""}>
             {sure === project.id ? (
               <>
-                <span className="sure">Delete {project.name} for good?</span>
+                <span className="sure">{project.room ? `Take ${project.name} off this device? The others keep it.` : `Delete ${project.name} for good?`}</span>
                 <button className="danger" autoFocus onClick={() => (setSure(null), void work.remove(project.id))}>Delete</button>
                 <button className="plain" onClick={() => setSure(null)}>Keep it</button>
               </>
             ) : (
               <>
-                <button className="project" onClick={() => onOpen(() => void work.open(project.id))}><b>{project.name}</b><span>{project.id === work.about?.id ? "Open now" : ago(project.opened)}</span></button>
+                <button className="project" onClick={() => onOpen(() => void work.open(project.id))}><b>{project.name}</b><span>{project.id === work.about?.id ? "Open now" : ago(project.opened)}{project.room && ", shared"}</span></button>
                 <button className="quiet" onClick={() => setSure(project.id)} aria-label={`Delete ${project.name}`}><Trash /></button>
               </>
             )}

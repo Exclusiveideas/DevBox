@@ -1,13 +1,18 @@
 import type { WebSocket } from "ws";
 import { limits, serverLimits, type Change } from "../room/change.ts";
-import type { Here, ToBrowser } from "../room/message.ts";
+import type { Here, Result, ToBrowser } from "../room/message.ts";
 import { Room } from "../room/room.ts";
 import type { Store } from "./store.ts";
 
 /** For everything together. The server's disk is shared with my other projects. */
 export const mostBytes = 1_500_000_000;
 
-type Person = { site: string; socket: WebSocket };
+type Person = {
+  site: string;
+  socket: WebSocket;
+  /** What their last run printed, for people who come later. */
+  result: Result | null;
+};
 
 /** A room that someone is in. */
 type Open = { room: Room; bytes: number; people: Set<Person> };
@@ -47,7 +52,7 @@ export class Rooms {
     // A phone that lost its signal can come back before we notice that it left.
     for (const old of open.people) if (old.site === site) this.leave(name, old, 4000);
     if (open.people.size >= limits.people) return null;
-    const person = { site, socket };
+    const person: Person = { site, socket, result: null };
     // In parts, because one huge message would hold up everyone else's.
     let part: string[] = [];
     let length = 0;
@@ -66,6 +71,7 @@ export class Rooms {
     }
     flush();
     send(person, { changes: [], upTo: this.upTo, ready: true });
+    for (const other of open.people) if (other.result) send(person, { site: other.site, result: other.result });
     open.people.add(person);
     this.tellWhoIsHere(open);
     return person;
@@ -88,6 +94,12 @@ export class Rooms {
 
   here(name: string, person: Person, here: Here) {
     const text = JSON.stringify({ site: person.site, here } satisfies ToBrowser);
+    for (const other of this.rooms.get(name)?.people ?? []) if (other !== person) sendText(other, text);
+  }
+
+  result(name: string, person: Person, result: Result | null) {
+    person.result = result;
+    const text = JSON.stringify({ site: person.site, result } satisfies ToBrowser);
     for (const other of this.rooms.get(name)?.people ?? []) if (other !== person) sendText(other, text);
   }
 

@@ -3,11 +3,12 @@ import { createServer, type IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { WebSocketServer } from "ws";
 import { keptDays } from "../room/change.ts";
-import { isChange, isHere, isRoom, isSite } from "../room/check.ts";
+import { isChange, isHere, isResult, isRoom, isSite } from "../room/check.ts";
 import type { ToServer } from "../room/message.ts";
 import { Copies, copyDays } from "./copies.ts";
 import { Input } from "./input.ts";
 import { pages } from "./pages.ts";
+import { Reports } from "./reports.ts";
 import { Rooms } from "./rooms.ts";
 import { Store } from "./store.ts";
 
@@ -28,10 +29,12 @@ mkdirSync(folder, { recursive: true });
 const store = new Store(join(folder, "devbox.db"));
 const rooms = new Rooms(store);
 const copies = new Copies(store);
+const reports = new Reports(store, rooms, env.REPORTS_KEY, visitor);
 const input = new Input();
 const page = pages(join(import.meta.dirname, "../web/dist"));
 const http = createServer((req, res) => {
   const from = visitor(req);
+  if (req.url?.startsWith("/api/")) return void reports.answer(req, res);
   if (!input.answer(req, res, from) && !copies.answer(req, res, from)) page(req, res);
 });
 const live = new WebSocketServer({
@@ -92,6 +95,7 @@ http.on("upgrade", (req, socket, head) => {
         if (!Array.isArray(message.changes) || !message.changes.every(isChange)) return ws.close(1008, "not a change");
         rooms.arrive(name, person, message.changes);
       } else if (message && "here" in message && isHere(message.here)) rooms.here(name, person, message.here);
+      else if (message && "result" in message && (message.result === null || isResult(message.result))) rooms.result(name, person, message.result);
       else ws.close(1008, "not a message");
     });
   });
@@ -122,8 +126,11 @@ const day = 86_400_000;
 const tidy = () => {
   made = new Map();
   copies.forget();
+  reports.forget();
+  // A reported project stays until I have looked at it, or this long.
+  store.dropOldReports(Date.now() - 30 * day);
   store.dropCopies(Date.now() - copyDays * day);
-  const gone = store.dropQuiet(Date.now() - keptDays * day, rooms.open);
+  const gone = store.dropQuiet(Date.now() - keptDays * day, new Set([...rooms.open, ...store.reports().map(({ name }) => name)]));
   if (gone) log("deleted quiet rooms", { gone });
 };
 tidy();

@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import type { Change } from "../room/change.ts";
+import type { Report, Reported } from "../room/report.ts";
 
 export type Row = { n: number; room: string; body: string };
 
@@ -23,6 +24,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS changes_room ON changes (room, n);
       CREATE TABLE IF NOT EXISTS copies (name TEXT PRIMARY KEY, body BLOB NOT NULL, used INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS removed (name TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS reports (name TEXT NOT NULL, why TEXT NOT NULL, words TEXT NOT NULL, at INTEGER NOT NULL);
     `);
     this.sql = {
       add: this.db.prepare("INSERT INTO changes (room, site, count, body, at) VALUES (?, ?, ?, ?, ?)"),
@@ -37,9 +39,13 @@ export class Store {
       copy: this.db.prepare("SELECT body FROM copies WHERE name = ?"),
       use: this.db.prepare("UPDATE copies SET used = ? WHERE name = ?"),
       dropCopy: this.db.prepare("DELETE FROM copies WHERE name = ?"),
-      dropCopies: this.db.prepare("DELETE FROM copies WHERE used < ?"),
+      dropCopies: this.db.prepare("DELETE FROM copies WHERE used < ? AND name NOT IN (SELECT name FROM reports)"),
       remove: this.db.prepare("INSERT OR IGNORE INTO removed (name, at) VALUES (?, ?)"),
       removed: this.db.prepare("SELECT 1 FROM removed WHERE name = ?"),
+      report: this.db.prepare("INSERT INTO reports (name, why, words, at) VALUES (?, ?, ?, ?)"),
+      reports: this.db.prepare("SELECT name, why, words, at FROM reports ORDER BY at"),
+      dropReports: this.db.prepare("DELETE FROM reports WHERE name = ?"),
+      dropOldReports: this.db.prepare("DELETE FROM reports WHERE at < ?"),
       bytes: this.db.prepare("SELECT (page_count - freelist_count) * page_size AS n FROM pragma_page_count, pragma_freelist_count, pragma_page_size"),
       version: this.db.prepare("PRAGMA data_version"),
     };
@@ -103,12 +109,32 @@ export class Store {
     this.sql.dropCopies.run(before);
   }
 
+  report({ name, why, words }: Report) {
+    this.sql.report.run(name, why, words, Date.now());
+  }
+  /** Oldest first, together for each shared project. */
+  reports(): Reported[] {
+    const found = new Map<string, Reported>();
+    for (const { name, ...report } of this.sql.reports.all() as (Reported["reports"][number] & { name: string })[]) {
+      if (!found.has(name)) found.set(name, { name, reports: [] });
+      found.get(name)!.reports.push(report);
+    }
+    return [...found.values()];
+  }
+  dropReports(name: string) {
+    this.sql.dropReports.run(name);
+  }
+  dropOldReports(before: number) {
+    this.sql.dropOldReports.run(before);
+  }
+
   /** Deletes a room or copy, and remembers its name so that nobody's browser brings it back. */
   remove(name: string) {
     this.together(() => {
       this.sql.remove.run(name, Date.now());
       this.sql.drop.run(name);
       this.sql.dropCopy.run(name);
+      this.sql.dropReports.run(name);
     });
   }
   removed(name: string) {

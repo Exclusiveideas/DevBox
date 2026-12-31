@@ -3,11 +3,12 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput, indentUnit, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Annotation, Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { endingOf, nameOf } from "../../project/files.ts";
+import { others, setOthers, type Other } from "./others.ts";
 import type { Workspace } from "./workspace.ts";
 
 const elsewhere = Annotation.define<boolean>();
@@ -42,20 +43,56 @@ type Props = {
 };
 
 /**
- * Each file has its own text, cursor and undo history. The path is part of that state, so
- * whatever is typed always goes to the file it was typed in, however fast people switch.
+ * Each file has its own text, cursor and undo history. The file's key is part of that state,
+ * so whatever is typed always goes to the file it was typed in, however fast people switch.
  */
 export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Props) {
   const place = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const states = useRef(new Map<string, { state: EditorState; top: number }>());
-  const now = useRef({ path, wrap, onRun, onSearch });
-  now.current = { path, wrap, onRun, onSearch };
+  const key = work.keyOf(path);
+  const now = useRef({ path, key, wrap, onRun, onSearch });
+  now.current = { path, key, wrap, onRun, onSearch };
 
-  const make = (at: string): EditorState => {
-    const owner: Extension = EditorView.updateListener.of((update) => {
-      if (update.docChanged && !update.transactions.some((one) => one.annotation(elsewhere))) work.type(project, at, update.state.doc.toString());
-    });
+  /** Tells the others where the cursor is. */
+  const point = () => {
+    const { live } = work;
+    const file = live?.room.file(now.current.key);
+    const { state } = view.current!;
+    if (!file || file.text.length !== state.doc.length) return;
+    const { anchor, head } = state.selection.main;
+    live!.here({ file: file.id, from: file.text.anchor(anchor), to: file.text.anchor(head) });
+  };
+
+  /** Everyone else who is in this file, and where. */
+  const draw = () => {
+    const { live } = work;
+    const file = live?.room.file(now.current.key);
+    const here: Other[] = [];
+    if (live && file)
+      for (const [site, { file: at, from, to }] of live.doing) {
+        if (at !== file.id) continue;
+        const [anchor, head] = [file.text.whereIs(from), file.text.whereIs(to)];
+        if (anchor === null || head === null || Math.max(anchor, head) > view.current!.state.doc.length) continue;
+        here.push({ site, name: live.room.nameOf(site), colour: work.colours.for(site, live.people), anchor, head });
+      }
+    view.current!.dispatch({ effects: setOthers.of(here) });
+  };
+
+  const make = (at: string, id: string): EditorState => {
+    const owner: Extension = [
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged && !update.transactions.some((one) => one.annotation(elsewhere))) {
+          const edits: { from: number; to: number; insert: string }[] = [];
+          update.changes.iterChanges((from, to, _from, _to, insert) => edits.push({ from, to, insert: insert.toString() }));
+          work.type(project, id, update.state.doc.toString(), edits);
+        }
+        if (update.selectionSet || update.docChanged) point();
+      }),
+      EditorState.transactionFilter.of((one) =>
+        one.docChanged && !one.annotation(elsewhere) && one.newDoc.length > one.startState.doc.length && !work.fits(one.newDoc.length) ? [] : one),
+      others,
+    ];
     return EditorState.create({
       doc: String(work.files.get(at) ?? ""),
       extensions: [
@@ -70,7 +107,7 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
         syntaxHighlighting(colours), bracketMatching(), closeBrackets(), autocompletion(), rectangularSelection(), highlightActiveLine(), highlightSelectionMatches(),
         search({ top: true }), EditorState.phrases.of(words),
         keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
-        EditorView.contentAttributes.of({ "aria-label": `The text of ${at}`, spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
+        EditorView.contentAttributes.of(() => ({ "aria-label": `The text of ${now.current.path}`, spellcheck: "false", autocapitalize: "off", autocorrect: "off" })),
         language.of([]), wrapping.of(now.current.wrap ? EditorView.lineWrapping : []),
       ],
     });
@@ -87,30 +124,55 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
   useLayoutEffect(() => {
     const editor = new EditorView({ parent: place.current!, state: EditorState.create() });
     view.current = editor;
-    const off = work.onText((at, other) => {
+    const off = work.onText(({ path: at, key: id, elsewhere: other, patches }) => {
       if (!other) return;
-      const text = work.files.get(at);
-      if (at !== now.current.path) return void states.current.delete(at);
-      if (typeof text !== "string" || text === editor.state.doc.toString()) return;
-      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: text }, annotations: elsewhere.of(true) });
+      const text = at === null ? undefined : work.files.get(at);
+      const change = (doc: number): TransactionSpec[] => [
+        ...(patches?.map((patch) => ({ changes: patch, sequential: true })) ?? (typeof text === "string" ? [{ changes: { from: 0, to: doc, insert: text } }] : [])),
+        // Undo takes back what you did, never what someone else did.
+        { annotations: [elsewhere.of(true), Transaction.addToHistory.of(!patches)] },
+      ];
+      if (id !== now.current.key) {
+        const known = states.current.get(id);
+        if (known && patches) known.state = known.state.update(...change(0)).state;
+        else states.current.delete(id);
+        return;
+      }
+      if (!patches && (typeof text !== "string" || text === editor.state.doc.toString())) return;
+      editor.dispatch(...change(editor.state.doc.length));
+      // The two should never differ. If they ever do, what's kept is right.
+      if (typeof text === "string" && text.length !== editor.state.doc.length)
+        editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: text }, annotations: elsewhere.of(true) });
     });
+    work.onHere = draw;
     return () => {
       off();
+      work.onHere = () => {};
+      work.live?.here({ file: null, from: null, to: null });
       editor.destroy();
     };
   }, []);
 
   useLayoutEffect(() => {
     const editor = view.current!;
-    const known = states.current.get(path);
+    const known = states.current.get(key);
     const fresh = known && known.state.doc.toString() === work.files.get(path) ? known : null;
-    editor.setState(fresh?.state ?? make(path));
+    editor.setState(fresh?.state ?? make(path, key));
     editor.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
     editor.scrollDOM.scrollTop = fresh?.top ?? 0;
     if (!fresh) colour(path);
     if (matchMedia("(hover: hover)").matches) editor.focus();
-    return () => void states.current.set(path, { state: editor.state, top: editor.scrollDOM.scrollTop });
-  }, [path, project]);
+    draw();
+    point();
+    return () => void states.current.set(key, { state: editor.state, top: editor.scrollDOM.scrollTop });
+  }, [key, project]);
+
+  // Someone moved the file, and its new name can mean another language.
+  const named = useRef(path);
+  useEffect(() => {
+    if (named.current !== path) colour(path);
+    named.current = path;
+  }, [path]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });

@@ -1,6 +1,7 @@
 import { wrongWith } from "../project/files.ts";
 import { limits, mostText, type Change } from "./change.ts";
-import type { Here } from "./message.ts";
+import { isEntry } from "../project/say.ts";
+import { mostResult, type Here, type Result } from "./message.ts";
 
 // Changes come from strangers' browsers, so nothing about them is trusted.
 
@@ -37,6 +38,13 @@ export function isChange(x: unknown): x is Change {
 
 export function isHere(x: unknown): x is Here {
   if (typeof x !== "object" || x === null) return false;
-  const { file, from, to, result } = x as Record<string, unknown>;
-  return (file === null || isId(file)) && isBeside(from) && isBeside(to) && (result === undefined || (typeof result === "object" && JSON.stringify(result).length < 60_000));
+  const { file, from, to } = x as Record<string, unknown>;
+  return (file === null || isId(file)) && isBeside(from) && isBeside(to);
+}
+
+export function isResult(x: unknown): x is Result {
+  if (typeof x !== "object" || x === null) return false;
+  const { path, kind, state, ok, took, entries } = x as Record<string, unknown>;
+  return isPath(path) && ["page", "js", "py", "sql"].includes(kind as string) && ["running", "asking", "ended", "stopped"].includes(state as string) &&
+    typeof ok === "boolean" && isWhole(took, 0, 1e9) && Array.isArray(entries) && entries.every(isEntry) && JSON.stringify(entries).length <= mostResult;
 }

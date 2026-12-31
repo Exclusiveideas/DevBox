@@ -1,12 +1,8 @@
-import { isSay, type Say, type Start } from "../../project/say.ts";
+import { isSay, type Entry, type Say, type Start } from "../../project/say.ts";
 import { kindOf, type Target } from "../../project/what-runs.ts";
 import { buildPage } from "./page.ts";
 import { serve, workerCode } from "./parts.ts";
 import type { Workspace } from "./workspace.ts";
-
-export type Entry =
-  | { id: number; kind: "out" | "err" | "warn" | "note" | "in"; text: string }
-  | { id: number; kind: "table"; columns: string[]; rows: string[][]; more: number };
 
 export type State = "idle" | "loading" | "running" | "asking" | "live";
 
@@ -60,6 +56,10 @@ export class Runner {
     });
   }
 
+  /** Goes up with each run. */
+  get count() {
+    return this.run;
+  }
   get busy() {
     return this.state !== "idle" && this.state !== "live";
   }
