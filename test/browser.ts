@@ -224,7 +224,8 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.locator(".logo").click();
     await page.locator("dialog input[type=file]").setInputFiles(await zip.path().then((path) => ({ name: "Back.zip", mimeType: "application/zip", buffer: readFileSync(path) })));
     await page.waitForFunction(() => document.title.startsWith("Back"));
-    await page.waitForTimeout(150);
+    // The files are saved in more than one write, and a slow browser takes a while over the last.
+    for (let i = 0; i < 50 && Object.keys(await kept()).length < Object.keys(before).length; i++) await page.waitForTimeout(100);
     assert.deepEqual(await kept(), before);
   },
   async "two people write together, offline too, and nothing is lost"({ page, start, write, see, run, newFile }, browser) {
