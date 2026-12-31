@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, firefox, webkit, type Browser, type Page } from "playwright-core";
 
 // Uses DevBox the way a visitor does, in a real browser, against the real server.
 
@@ -412,7 +412,7 @@ process.on("exit", () => {
   server?.kill();
   rmSync(folder, { recursive: true, force: true });
 });
-const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+const browser = await { chromium, firefox, webkit }[(process.env.BROWSER ?? "chromium") as "chromium"].launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 await serve();
 let failed = 0;
 const waiting = Object.entries(tests).filter(([name]) => !only || only.test(name));

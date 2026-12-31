@@ -3,8 +3,8 @@
 ![DevBox with a small web page open: the files, the code, and the page running beside it](docs/devbox.webp)
 
 A code editor in the browser. Write a web page, JavaScript, TypeScript, Python or SQL,
-and run it on the spot, on a laptop or a phone. There's no account, and the code runs on
-your own device.
+and run it on the spot, on a laptop or a phone. Send someone the link, and you write in it
+together. There's no account, and the code runs on your own device.
 
 ## How it works
 
@@ -16,6 +16,31 @@ the same project stay in step.
 
 Clearing the browser's data clears your projects, so download the ones you care about.
 A project comes in and goes out as a zip file.
+
+### Writing together
+
+**Share** gives you a link, and up to 8 people can work in the project at once. You see each
+other's cursors, and what each other's programs print. You can also send a copy, which is
+its own project from then on.
+
+Nobody ever sends a whole file. Each letter has a name, and says which letter it was typed
+beside, so two people can type in the same line and everyone ends up with the same text.
+Deleted letters stay as empty marks, because someone who is offline may still be typing next
+to one. I followed the [Fugue](https://arxiv.org/abs/2305.00583) paper for this. Renaming,
+moving and deleting files work the same way: if two people do it at once, the later one
+counts, and a deleted file can always be put back.
+
+What you type counts at once on your screen. Your browser keeps each change until the server
+says it's on disk. So you can lose the connection, close the page and go on writing without
+internet, and it all arrives later. The server writes to SQLite before it tells anyone.
+
+| Shared | Who can open it | When it's deleted |
+| --- | --- | --- |
+| A project you write in together | Whoever has the link | 30 days after its last change |
+| A copy | Whoever has the link | 90 days after someone last opened it |
+
+A project that someone else made never starts by itself. Everyone can report one, and I
+look at the reports at `/reports`.
 
 ### Your code
 
@@ -39,8 +64,8 @@ message that names its line.
 **Programs can wait for you to type.** Python's `input()` has to stop the program until
 there's an answer, and a browser has no simple way to do that. The program asks the server
 for the next line and waits for the reply. The line you type goes to the server and
-straight back to your program, and isn't stored. It's the only thing you write that leaves
-your device.
+straight back to your program, and isn't stored. Unless you share a project, it's the only
+thing you write that leaves your device.
 
 ## The code
 
@@ -48,8 +73,9 @@ your device.
 | --- | --- |
 | `project/` | Files, search, zip, and what runs what. It knows nothing about the screen. |
 | `web/` | The editor, in React and [CodeMirror](https://codemirror.net). `web/src/box/` is what runs your code. |
-| `server/` | Sends the pages, and passes on what you type. It uses no packages. |
-| `test/` | Random edits, and visits in a real browser. |
+| `room/` | A project that several people change at once. The browser and the server share it. |
+| `server/` | Sends the pages, keeps shared projects, and passes on what you type. Its only package is [ws](https://github.com/websockets/ws). |
+| `test/` | Random edits, crashes, and visits in real browsers. |
 
 ## Run it
 
@@ -65,20 +91,28 @@ Open `http://localhost:3000`.
 ## Test it
 
 ```sh
-npm test          # random typing, switching, moving and deleting, compared with a model
+npm test          # random edits by one person and by several, compared with simple models
+npm run crash kill     # 20 people write while the server is killed again and again
+npm run crash update   # 20 people write while a new version takes over
 npm run build
 npx playwright-core install --only-shell chromium
 npm run browser   # uses DevBox like a visitor, in a real browser
 ```
+
+The crash tests also close pages in the middle of it all. In the end every room must be the
+same for everyone, and hold every change that anyone made. For the browser tests, set
+`BROWSER` to `firefox` or `webkit` to use those instead of Chromium.
 
 The browser tests stop endless loops, try to reach DevBox's files from inside a program,
 and replace the server while a program waits for typing.
 
 ## Put it online
 
-Any server that runs the `Dockerfile` will do. It keeps nothing, so there's no folder to
-back up. A proxy in front must allow a request to wait for 25 seconds, or set `PATIENCE`
-to fewer milliseconds.
+Any server that runs the `Dockerfile` will do. Shared projects are in one SQLite file, in the
+folder that `STORAGE_DIR` names, so keep that folder when a new version replaces the old one.
+Two versions can use it at the same time. Set `REPORTS_KEY`, with at least 12 letters or
+numbers, to read reports. A proxy in front must pass on WebSockets and the visitor's address,
+and allow a request to wait for 25 seconds, or set `PATIENCE` to fewer milliseconds.
 
 ## The first version
 

@@ -12,7 +12,8 @@
     "start": "node server/main.ts",
     "check": "tsc --noEmit && oxlint",
     "test": "vitest run",
-    "browser": "node test/browser.ts"
+    "browser": "node test/browser.ts",
+    "crash": "node test/crash.ts"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",

@@ -169,7 +169,7 @@ export function Joining({ work, room, onLeave }: { work: Workspace; room: string
     return (
       <main className="sorry">
         <h1>Someone shared a project with you</h1>
-        <p>You can both write in it at the same time. Everyone there sees your name, your cursor, and what your programs print.</p>
+        <p>Everyone with the link can write in it at the same time. The others see your name, your cursor, and what your programs print.</p>
         <form className="way-go" onSubmit={(event) => {
           event.preventDefault();
           callMe(name.trim() || "Someone");
