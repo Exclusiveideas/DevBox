@@ -23,6 +23,9 @@ A project comes in and goes out as a zip file.
 other's cursors, and what each other's programs print. You can also send a copy, which is
 its own project from then on.
 
+You can try it at [devbox.muftau.dev/how](https://devbox.muftau.dev/how), with two pages and a
+cable to unplug.
+
 Nobody ever sends a whole file. Each letter has a name, and says which letter it was typed
 beside, so two people can type in the same line and everyone ends up with the same text.
 Deleted letters stay as empty marks, because someone who is offline may still be typing next

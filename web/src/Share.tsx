@@ -126,7 +126,7 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
         {copying.state === "large" && <p className="bad" role="alert">This project is too large for a link. It can have up to 6 MB as a zip file. Download it and send the file instead.</p>}
         {copying.state === "often" && <p className="bad" role="alert">You've made a lot of links in the last hour. Try again a little later.</p>}
       </section>
-      <p className="fine">A shared project is private to whoever has its link, and is stored on DevBox's server. It's deleted {keptDays} days after its last change, and a copy 90 days after someone last opened it. What's in your own browser stays.</p>
+      <p className="fine">A shared project is private to whoever has its link, and is stored on DevBox's server. It's deleted {keptDays} days after its last change, and a copy 90 days after someone last opened it. What's in your own browser stays. <a href="/how" target="_blank">See how writing together works</a>.</p>
       {(live || about.copy) && (
         <div className="way-end">
           {live && <button className="plain" onClick={() => (onClose(), work.apart("You left. This project is your own again, and the others still have theirs."))}>Leave, and keep it for myself</button>}

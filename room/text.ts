@@ -58,6 +58,11 @@ export class Text {
     return twin;
   }
 
+  /** Every letter that was ever here, in order. */
+  pieces(): { site: string; from: number; text: string; gone: boolean }[] {
+    return this.order.map(({ site, from, text, gone }) => ({ site, from, text, gone }));
+  }
+
   get runs() {
     return this.order.length;
   }

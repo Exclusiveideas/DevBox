@@ -341,6 +341,37 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await other.getByText("This replay isn't here any more").waitFor();
     await context.close();
   },
+  async "two pages with the cable out end up the same"({ page }) {
+    await page.goto(`${site}/how`);
+    const [ada, ben] = [page.getByLabel("Ada's page"), page.getByLabel("Ben's page")];
+    const type = async (pad: typeof ada, text: string) => {
+      await pad.click();
+      await page.keyboard.press("ControlOrMeta+Home");
+      await page.keyboard.type(text);
+    };
+    await type(ada, "Yes! ");
+    await page.waitForFunction(() => document.querySelectorAll(".cm-content")[1]!.textContent!.startsWith("Yes! The"));
+    await page.getByText("Unplug").click();
+    await type(ada, "One. ");
+    await type(ben, "Two. ");
+    assert.match(await ada.innerText(), /^One\. Yes/);
+    assert.match(await ben.innerText(), /^Two\. Yes/);
+    await page.getByText("5 letters waiting to cross").first().waitFor();
+    await page.getByText("Plug it in", { exact: true }).click();
+    await page.getByText("Both pages are the same.").waitFor();
+    assert.match(await ada.innerText(), /^(One\. Two\.|Two\. One\.) Yes/);
+    assert.equal(await ben.innerText(), await ada.innerText());
+    // Undo takes back only what was typed on that side.
+    await ben.click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(() => [...document.querySelectorAll(".cm-content")].every((one) => /^One\. Yes/.test(one.textContent!)));
+    await page.getByText("Show me").click();
+    await page.getByText("Plug it in", { exact: true }).waitFor();
+    await page.getByText("Both pages are the same.").waitFor({ timeout: 10_000 });
+    assert.match(await ada.innerText(), /^The (sleepy big black|big black sleepy) cat/);
+    await page.setViewportSize({ width: 360, height: 640 });
+    assert.equal(await page.evaluate(() => document.querySelector(".how")!.scrollWidth), 360);
+  },
   async "it opens without the internet, and a shared project catches up"({ page, write, newFile, kept }) {
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;

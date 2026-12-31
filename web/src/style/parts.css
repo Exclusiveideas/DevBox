@@ -261,3 +261,45 @@ select { font: inherit; color: inherit; background: var(--raised); border: 0; bo
   .deck .run { flex: 1; }
   select, .watch .top :is(.plain, .link), .follow { min-height: 44px; height: 44px; }
 }
+
+/* How it works: two pages and the cable between them */
+.how { height: 100dvh; overflow: auto; }
+.how .top { justify-content: space-between; }
+.how .logo, .how .top .run { color: inherit; text-decoration: none; }
+.how .top .run { color: var(--on-go); padding: 0 16px; }
+.how article { max-width: 1000px; margin: 0 auto; padding: 40px 24px 96px; }
+.how h1 { font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 14px; max-width: 20ch; text-wrap: balance; }
+.how article > h2 { font-size: 22px; line-height: 1.25; margin: 48px 0 8px; }
+.how article > p { font-size: 17px; line-height: 1.55; max-width: 66ch; margin-bottom: 14px; }
+.demo { display: grid; grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1fr); margin-top: 32px; }
+.pad { background: var(--sheet); border: 3px solid var(--of); display: flex; flex-direction: column; min-width: 0; }
+.pad h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0; padding: 10px 14px 0; }
+.pad h2 i { width: 12px; height: 12px; background: var(--of); }
+.pad h2 span { margin-left: auto; font-weight: 400; font-size: 14px; color: var(--soft); }
+.pad .cm-editor { font-size: 17px; }
+.pad .cm-editor .cm-content { padding: 10px 8px 14px; min-height: 150px; }
+.cable { display: grid; align-content: center; justify-items: center; position: relative; }
+.cable svg { width: 160px; height: 90px; display: block; overflow: visible; }
+.cable path { fill: none; stroke: var(--red); stroke-width: 6; }
+.cable .plug { stroke-width: 5; }
+.cable .end { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.out .cable path { stroke: var(--soft); }
+.out .left { transform: rotate(16deg); transform-origin: 0 45px; }
+.out .right { transform: rotate(-16deg) ; transform-origin: 160px 45px; }
+.cable .run { min-width: 108px; justify-content: center; padding: 0 14px; }
+.demo-end { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; min-height: 44px; }
+.demo-end p { margin-right: auto; }
+.how .letters { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 3px; }
+.letters li { width: 28px; text-align: center; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.letters b { display: block; font: 400 17px/30px "Commit Mono", ui-monospace, monospace; color: var(--ink); background: var(--sheet); border-bottom: 4px solid var(--of); }
+.letters .gone b { color: var(--soft); text-decoration: line-through; opacity: 0.6; }
+@media (max-width: 760px) {
+  .how article { padding: 20px 16px 72px; }
+  .how h1 { font-size: 30px; }
+  .demo { grid-template-columns: minmax(0, 1fr); margin-top: 22px; }
+  .pad .cm-editor .cm-content { min-height: 76px; }
+  .cable { height: 100px; }
+  .cable svg { position: absolute; transform: rotate(90deg); width: 100px; height: 56px; left: 20px; top: 22px; }
+  .cable .run, .demo-end button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .cable .end { transition: none; } }
