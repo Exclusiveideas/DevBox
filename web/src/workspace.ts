@@ -1,4 +1,5 @@
 import { freeName, inside, limits, moves, sizeOf, type Content, type Files } from "../../project/files.ts";
+import { examples } from "../../project/examples.ts";
 import { templates } from "../../project/templates.ts";
 import { limits as roomLimits } from "../../room/change.ts";
 import type { File, News } from "../../room/room.ts";
@@ -123,7 +124,7 @@ export class Workspace {
   create(name: string, from: string | Files, more: Partial<About> = {}) {
     this.turn++;
     this.leave();
-    const template = typeof from === "string" ? templates.find(({ id }) => id === from)! : null;
+    const template = typeof from === "string" ? [...examples, ...templates].find(({ id }) => id === from)! : null;
     const files = new Map(template ? Object.entries(template.files) : (from as Files));
     const first = template?.open ?? firstOf(files);
     const now = Date.now();

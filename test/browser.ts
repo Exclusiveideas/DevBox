@@ -347,7 +347,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await other.getByText("Open a copy").click();
     await other.waitForFunction(() => location.hash.length > 1);
     await other.locator(".cm-content", { hasText: "console.log('replayed');" }).waitFor();
-    assert.match(await other.title(), /^JavaScript/);
+    await other.waitForFunction(() => document.title.startsWith("JavaScript"));
     await other.goto(`${site}/w/${"a".repeat(16)}`);
     await other.getByText("This replay isn't here any more").waitFor();
     await context.close();
@@ -382,6 +382,20 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     assert.match(await ada.innerText(), /^The (sleepy big black|big black sleepy) cat/);
     await page.setViewportSize({ width: 360, height: 640 });
     assert.equal(await page.evaluate(() => document.querySelector(".how")!.scrollWidth), 360);
+  },
+  async "every project to start from works at once"({ page, start, run, see, answer }) {
+    const inside = page.frameLocator(".result iframe").first();
+    await start("Stack");
+    await inside.locator("#hint", { hasText: "Press the space bar" }).waitFor();
+    await inside.locator("canvas").click();
+    await inside.locator("#score", { hasText: /^[01]$/ }).waitFor();
+    await start("Cloth");
+    await inside.getByText("Weave another").click();
+    await start("Market stall");
+    await run();
+    await see(/Saturday was the best day, with 32% of the week/, 20_000);
+    await answer("onions");
+    await see(/10% more on onions would add ₦5,040 a week/);
   },
   async "it opens without the internet, and a shared project catches up"({ page, write, newFile, kept }) {
     await page.evaluate(async () => {
