@@ -42,6 +42,22 @@ export class Text {
     return text;
   }
 
+  /** The same text, to change on its own. */
+  copy(): Text {
+    const twin = new Text();
+    const twins = new Map<Run, Run>([[this.start, twin.start]]);
+    for (const run of this.order) twins.set(run, { ...run });
+    const all = (runs: Run[]) => runs.map((run) => twins.get(run)!);
+    for (const [run, other] of twins) {
+      other.left = all(run.left);
+      other.right = all(run.right);
+    }
+    twin.order = all(this.order);
+    for (const [site, runs] of this.sites) twin.sites.set(site, all(runs));
+    twin.length = this.length;
+    return twin;
+  }
+
   get runs() {
     return this.order.length;
   }

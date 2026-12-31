@@ -9,7 +9,7 @@ import type { Store } from "./store.ts";
 export const copyDays = 90;
 const most = { bytes: 6_000_000, perHour: 30 };
 
-const newName = () => Array.from({ length: 16 }, () => randomInt(36).toString(36)).join("");
+export const newName = () => Array.from({ length: 16 }, () => randomInt(36).toString(36)).join("");
 
 export class Copies {
   private made = new Map<string, number>();

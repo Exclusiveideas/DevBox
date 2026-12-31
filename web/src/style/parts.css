@@ -222,3 +222,42 @@ textarea { font: inherit; color: inherit; background: var(--sheet); border: 1px 
   textarea { height: auto; }
   .link-row .plain, .way-go .plain, .way > .plain, .way-end .plain, .whose button, .report fieldset label { min-height: 44px; }
 }
+
+/* Replay: the code, and under it a strip in the colour of whoever was writing */
+.watch { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.watch .logo { color: inherit; text-decoration: none; }
+.watch h1 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watch .top .link { margin-left: auto; flex: none; }
+.watch .top .plain { flex: none; display: inline-flex; gap: 0.3em; }
+.writers { display: flex; gap: 14px; margin-left: 12px; min-width: 0; overflow: hidden; }
+.writers li { display: flex; align-items: center; gap: 7px; color: var(--soft); white-space: nowrap; }
+.writers li.on { color: var(--ink); }
+.writers i { width: 12px; height: 12px; flex: none; }
+.follow { margin: 2px 8px 2px auto; position: sticky; right: 8px; flex: none; }
+.deck { display: flex; align-items: center; gap: 18px; padding: 12px 16px 14px; }
+.deck .run { min-width: 128px; justify-content: center; }
+.reel { flex: 1; min-width: 0; }
+.reel p { display: flex; justify-content: space-between; gap: 16px; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reel p span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.reel b { color: var(--ink); font-weight: 600; }
+.strip { position: relative; height: 26px; margin: 6px 0 0; background: var(--raised); }
+.strip i { position: absolute; top: 7px; bottom: 7px; }
+.strip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: linear-gradient(var(--ink), var(--ink)) var(--at) 0 / 3px 100% no-repeat; cursor: pointer; }
+.strip input::-webkit-slider-thumb { appearance: none; width: 3px; height: 26px; background: transparent; }
+.strip input::-moz-range-thumb { width: 3px; height: 26px; border: 0; background: transparent; }
+.runs { position: relative; height: 22px; }
+.runs button { position: absolute; width: 24px; height: 22px; margin-left: -8px; color: var(--soft); }
+.runs button:hover { color: var(--ink); }
+.runs .failed { color: var(--bad); }
+.runs .icon { width: 16px; height: 16px; margin: 3px 0 0 1px; }
+select { font: inherit; color: inherit; background: var(--raised); border: 0; border-radius: 0; height: 38px; padding: 0 8px; }
+@media (max-width: 760px) {
+  .writers, .wide { display: none; }
+  .deck { flex-wrap: wrap; gap: 10px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .reel { order: -1; flex-basis: 100%; }
+  .strip { height: 44px; }
+  .strip i { top: 14px; bottom: 14px; }
+  .strip input::-webkit-slider-thumb { height: 44px; }
+  .deck .run { flex: 1; }
+  select, .watch .top :is(.plain, .link), .follow { min-height: 44px; height: 44px; }
+}

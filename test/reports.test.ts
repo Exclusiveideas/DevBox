@@ -98,3 +98,15 @@ test("a copy can be reported and taken down too", async () => {
   await post(`/api/reports/${copy}`, { act: "remove" }, mine);
   expect(store.copy(copy)).toBeNull();
 });
+
+test("someone who only watched a replay can report it, and doesn't learn the room's name", async () => {
+  const { store, post } = await begin();
+  const watch = store.replayOf(name, "dddddddddddddddd");
+  expect(store.replayOf(name, "eeeeeeeeeeeeeeee")).toBe(watch);
+  expect(JSON.parse(store.history(name))).toMatchObject([[expect.any(Number), { t: "file" }], [expect.any(Number), { t: "type" }]]);
+  expect(store.history(name)).not.toContain(name);
+  expect((await post("/api/report", { ...good, name: watch })).status).toBe(204);
+  expect(store.reports()[0]!.name).toBe(name);
+  store.remove(name);
+  expect(store.replay(watch)).toBeNull();
+});

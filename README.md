@@ -34,9 +34,23 @@ What you type counts at once on your screen. Your browser keeps each change unti
 says it's on disk. DevBox also opens without internet. So you can lose the connection, close
 the page, open it again and go on writing, and it all arrives later. The server writes to SQLite before it tells anyone.
 
+### Watching how it was written
+
+Every project that people write in together can be played back from its first letter. Each
+person has a colour, and you see where they typed and when they ran it. Long pauses are cut
+to about a second, and what someone typed offline plays at the pace of typing. You can open a
+copy from any moment.
+
+A replay has a link of its own. It shows everything that was ever in the project, deleted
+parts too, and whoever has it can't change anything.
+
+There's no recording to make or keep. The server already has every change, in order, because
+that's how the project stays the same for everyone. A replay applies them again, one by one.
+
 | Shared | Who can open it | When it's deleted |
 | --- | --- | --- |
 | A project you write in together | Whoever has the link | 30 days after its last change |
+| A replay | Whoever has its link | With its project |
 | A copy | Whoever has the link | 90 days after someone last opened it |
 
 A project that someone else made never starts by itself. Everyone can report one, and I

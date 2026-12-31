@@ -299,6 +299,48 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await ben.locator(".row-name", { hasText: "say.js" }).waitFor();
     await context.close();
   },
+  async "a replay plays what was written, and can't change it"({ page, start, write, run, see }, browser) {
+    await start("JavaScript");
+    await write("// first\n");
+    await page.locator(".share").click();
+    await page.locator(".name-field input").fill("Ada");
+    await page.locator("dialog .run", { hasText: "Make a link" }).click();
+    await page.keyboard.press("Escape");
+    await write("");
+    await page.keyboard.type("console.log('replayed');");
+    await run();
+    await see(/replayed/);
+    await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor();
+    await page.waitForTimeout(400);
+    await page.locator(".share").click();
+    await page.getByText("Make a link to the replay").click();
+    const link = `http://${await page.getByLabel("Link to the replay").inputValue()}`;
+
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    other.setDefaultTimeout(6000);
+    await other.goto(link);
+    const code = other.locator(".cm-content");
+    await other.getByText("Play again").waitFor();
+    await other.locator(".cm-content", { hasText: "console.log('replayed');" }).waitFor();
+    const slider = other.getByLabel("Moment in the replay");
+    await slider.focus();
+    await other.keyboard.press("Home");
+    await other.locator(".cm-content", { hasText: "// first" }).waitFor();
+    await code.click();
+    await other.keyboard.type("no");
+    assert.equal((await code.innerText()).trim(), "// first");
+    // The run is marked, and leads to the moment it happened.
+    await other.getByLabel(/where Ada ran main\.js/).click();
+    await other.getByText("Ada ran main.js").waitFor();
+    await other.getByText("Open a copy").click();
+    await other.waitForFunction(() => location.hash.length > 1);
+    await other.locator(".cm-content", { hasText: "console.log('replayed');" }).waitFor();
+    assert.match(await other.title(), /^JavaScript/);
+    await other.goto(`${site}/w/${"a".repeat(16)}`);
+    await other.getByText("This replay isn't here any more").waitFor();
+    await context.close();
+  },
   async "it opens without the internet, and a shared project catches up"({ page, write, newFile, kept }) {
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;

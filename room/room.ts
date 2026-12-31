@@ -50,6 +50,19 @@ export class Room {
     this.site = site;
   }
 
+  /** The same project, to change on its own. */
+  copy(site: string): Room {
+    const twin = new Room(site);
+    Object.assign(twin.have, this.have);
+    twin.now = this.now;
+    twin.title = this.title;
+    twin.titled = this.titled;
+    twin.names = new Map(this.names);
+    for (const [id, file] of this.all) twin.all.set(id, { ...file, text: file.text.copy() });
+    for (const [path, file] of this.files) twin.files.set(path, twin.all.get(file.id)!);
+    return twin;
+  }
+
   nameOf(site: string) {
     return this.names.get(site)?.name ?? "Someone";
   }

@@ -52,8 +52,18 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
   const about = work.about!;
   const [copying, setCopying] = useState<Copying>({ state: "no" });
   const [reporting, setReporting] = useState(false);
+  const [replay, setReplay] = useState<"no" | "busy" | "failed" | { url: string }>("no");
   const unfit = live ? null : work.unfit();
 
+  const watch = async () => {
+    setReplay("busy");
+    try {
+      const answer = await fetch(`/replays/of/${about.room}`, { method: "POST" });
+      setReplay(answer.ok ? { url: `${location.origin}/w/${await answer.text()}` } : "failed");
+    } catch {
+      setReplay("failed");
+    }
+  };
   const copy = async () => {
     const zip = pack(work.files);
     if (zip.length > 6_000_000) return setCopying({ state: "large" });
@@ -74,7 +84,7 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
       {live ? (
         <>
           <Link url={`${location.origin}/r/${about.room}`} label="Link to write together" />
-          <p className="fine">Whoever has this link can read and change everything here, up to {limits.people} people at once. You see each other type, and see what each other's programs print.</p>
+          <p className="fine">Whoever has this link can read and change everything here, up to {limits.people} people at once. They can also watch how it was written, with what was deleted since.</p>
           <h3>Here now</h3>
           <ul className="here">
             <li><i style={{ background: "var(--ink)" }} /><NameField onName={(name) => live.rename(name)} label="You" /></li>
@@ -93,6 +103,17 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
           <h3>Write together</h3>
           <p>Everyone with the link works in this project at the same time, up to {limits.people} people. You see each other type, and see what each other's programs print.</p>
           {unfit ? <p className="bad">{unfit}</p> : <div className="way-go"><NameField /><button className="run" onClick={() => work.share()}>Make a link</button></div>}
+        </section>
+      )}
+      {live && (
+        <section className="way">
+          <h3>Watch how it was written</h3>
+          <p>A replay plays every change from the start, and shows who made it. Whoever opens its link can watch, and can't change anything here.</p>
+          {typeof replay === "object" ? <Link url={replay.url} label="Link to the replay" /> : (
+            <button className="plain" disabled={replay === "busy"} onClick={() => void watch()}>{replay === "busy" ? "Making the link" : "Make a link to the replay"}</button>
+          )}
+          {typeof replay === "object" && <a href={replay.url} target="_blank">Watch it now</a>}
+          {replay === "failed" && <p className="bad" role="alert">DevBox couldn't make the link. Check your internet connection and try again.</p>}
         </section>
       )}
       <section className="way">
@@ -116,7 +137,7 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
   );
 }
 
-function Reporting({ name, onClose }: { name: string; onClose: () => void }) {
+export function Reporting({ name, onClose }: { name: string; onClose: () => void }) {
   const [why, setWhy] = useState<Reason | null>(null);
   const [words, setWords] = useState("");
   const [state, setState] = useState<"asking" | "sending" | "sent" | "failed" | "enough">("asking");
