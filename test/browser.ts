@@ -103,6 +103,19 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await write("let n = 0;\nfor (;;) for (;;)\n  n++;");
     assert.match(await see(/DevBox stopped it/, 10_000), /script\.js:[23]/);
   },
+  async "a program that says nothing for a while can be stopped from the result"({ page, start, run, see, write }) {
+    await start("JavaScript");
+    await write("setTimeout(() => {}, 1000);");
+    await run();
+    await see(/Finished/);
+    assert.equal(await page.getByText("It's still running").count(), 0);
+    await write("console.log('one'); while (true) {}");
+    await run();
+    await see(/one\s+It's still running, but it hasn't printed anything for a while/, 9000);
+    await page.locator(".console .link", { hasText: "stop it" }).click();
+    await see(/Stopped\./);
+    await page.getByText("It's still running").waitFor({ state: "detached" });
+  },
   async "JavaScript waits for its timers, and finds other files and mistakes"({ start, run, see, answer, write, newFile, page }) {
     await start("JavaScript");
     await newFile("lib/sum.ts");

@@ -103,9 +103,10 @@ projects or anything else DevBox keeps. Browsers don't keep what such a frame do
 the page outside fetches Python and hands it in. Otherwise each run would download 6 MB.
 
 **Stop always works.** Python, SQL and scripts run in a worker, which can be ended from
-outside. A page can't, because an endless loop in it would freeze the whole tab. So DevBox
-adds a small check to each loop in a page, and a loop that runs too long ends with a
-message that names its line.
+outside. They may run as long as they like, and one that says nothing for 5 seconds gets a
+message with its own way to stop it. A page can't be ended from outside, because an endless
+loop in it would freeze the whole tab. So DevBox adds a small check to each loop in a page,
+and a loop that runs too long ends with a message that names its line.
 
 **Programs can wait for you to type.** Python's `input()` has to stop the program until
 there's an answer, and a browser has no simple way to do that. The program asks the server
