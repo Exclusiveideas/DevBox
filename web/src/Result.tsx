@@ -7,7 +7,7 @@ type Props = { runner: Runner; files: Files; next: Target | null; onRun: () => v
 
 const label = (runner: Runner) => {
   switch (runner.state) {
-    case "loading": return runner.loading ? `Getting ${runner.loading} ready` : "Starting";
+    case "loading": return runner.loading ? (runner.slow ? `Downloading ${runner.loading}, only this once` : `Getting ${runner.loading} ready`) : "Starting";
     case "running": return "Running";
     case "asking": return "Waiting for you to type";
     case "live": return "Live, updates as you type";

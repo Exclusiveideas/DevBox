@@ -1,12 +1,12 @@
 import type { SqlJsStatic } from "sql.js";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
-import wasm from "sql.js/dist/sql-wasm-browser.wasm?url";
 import type { Start } from "../../../project/say.ts";
+import { part } from "./part.ts";
 import { say } from "./talk.ts";
 
 const most = 500;
 let ready: Promise<SqlJsStatic> | null = null;
-export const warmSql = () => (ready ??= initSqlJs({ locateFile: () => new URL(wasm, import.meta.url).href }));
+export const warmSql = () => (ready ??= part("sqlite.wasm").then((wasmBinary) => initSqlJs({ wasmBinary })));
 
 export async function runSql({ path, files }: Start): Promise<boolean> {
   say({ kind: "loading", what: "SQLite" });

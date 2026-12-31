@@ -28,7 +28,8 @@ A project comes in and goes out as a zip file.
 | SQL | [SQLite](https://sql.js.org), with an empty database for each run |
 
 Code runs in a frame that the browser treats as another website, so it can't read your
-projects or anything else DevBox keeps.
+projects or anything else DevBox keeps. Browsers don't keep what such a frame downloads, so
+the page outside fetches Python and hands it in. Otherwise each run would download 6 MB.
 
 **Stop always works.** Python, SQL and scripts run in a worker, which can be ended from
 outside. A page can't, because an endless loop in it would freeze the whole tab. So DevBox
