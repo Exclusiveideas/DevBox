@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { examples } from "../../project/examples.ts";
 import { templates, type Template } from "../../project/templates.ts";
-import { Close, Copy, Download, Trash, Upload } from "./icons.tsx";
+import { Clock, Close, Copy, Download, Trash, Upload } from "./icons.tsx";
 import { themes, type Look } from "./look.ts";
 import type { Workspace } from "./workspace.ts";
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, large, onClose, children }: { title: string; large?: boolean; onClose: () => void; children: ReactNode }) {
   const place = useRef<HTMLDialogElement>(null);
   useEffect(() => void place.current!.showModal(), []);
   return (
-    <dialog ref={place} aria-label={title} onClose={onClose} onClick={(event) => event.target === place.current && place.current!.close()}>
+    <dialog ref={place} className={large ? "large" : undefined} aria-label={title} onClose={onClose} onClick={(event) => event.target === place.current && place.current!.close()}>
       <div className="dialog">
         <header><h2>{title}</h2><button className="quiet" onClick={() => place.current!.close()} aria-label="Close"><Close /></button></header>
         {children}
@@ -26,7 +26,7 @@ function ago(time: number): string {
   return `Opened ${new Date(time).toLocaleDateString("en", { day: "numeric", month: "long", ...(days > 300 ? { year: "numeric" } : {}) })}`;
 }
 
-export function Projects({ work, onOpen, onZip, onDownload, onClose }: { work: Workspace; onDownload: () => void; onOpen: (act: () => void) => void; onZip: (file: File) => void; onClose: () => void }) {
+export function Projects({ work, onOpen, onZip, onDownload, onVersions, onClose }: { work: Workspace; onVersions: () => void; onDownload: () => void; onOpen: (act: () => void) => void; onZip: (file: File) => void; onClose: () => void }) {
   const [sure, setSure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const list = (some: Template[]) => (
@@ -46,6 +46,7 @@ export function Projects({ work, onOpen, onZip, onDownload, onClose }: { work: W
         <button className="plain" onClick={() => picker.current!.click()}><Upload />Open a zip file</button>
         <button className="plain" onClick={onDownload}><Download />Download this project</button>
         <button className="plain" onClick={() => onOpen(() => work.duplicate())}><Copy />Copy this project</button>
+        <button className="plain" onClick={onVersions}><Clock />Earlier versions</button>
       </div>
       <input ref={picker} type="file" accept=".zip,application/zip" hidden onChange={(event) => event.target.files![0] && onZip(event.target.files![0])} />
       <h3>Your projects</h3>
@@ -73,7 +74,7 @@ export function Projects({ work, onOpen, onZip, onDownload, onClose }: { work: W
 }
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-const key = (name: string) => (mac ? name.replace("Ctrl", "⌘").replace("Shift", "⇧").replaceAll("+", " ") : name);
+const key = (name: string) => (mac ? name.replace("Ctrl", "⌘").replace("Shift", "⇧").replace("Alt", "⌥").replaceAll("+", " ") : name);
 
 export function LookDialog({ look, onLook, onClose }: { look: Look; onLook: (look: Look) => void; onClose: () => void }) {
   return (
@@ -98,7 +99,7 @@ export function LookDialog({ look, onLook, onClose }: { look: Look; onLook: (loo
       </div>
       <h3>Keys</h3>
       <dl className="keys">
-        {([["Run", "Ctrl+Enter"], ["Find in this file", "Ctrl+F"], ["Find in all files", "Ctrl+Shift+F"], ["Turn a line into a comment", "Ctrl+/"], ["Select the next match", "Ctrl+D"], ["Leave the editor", "Esc, then Tab"]] as const).map(([what, keys]) => (
+        {([["Run", "Ctrl+Enter"], ["Tidy this file", "Shift+Alt+F"], ["Find in this file", "Ctrl+F"], ["Find in all files", "Ctrl+Shift+F"], ["Turn a line into a comment", "Ctrl+/"], ["Select the next match", "Ctrl+D"], ["Leave the editor", "Esc, then Tab"]] as const).map(([what, keys]) => (
           <div key={what}><dt>{what}</dt><dd>{key(keys)}</dd></div>
         ))}
       </dl>

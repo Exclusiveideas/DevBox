@@ -3,14 +3,19 @@ import { endingOf, folderOf, nameOf, read, sizeOf, type Content } from "../../pr
 import { whatRuns, type Target } from "../../project/what-runs.ts";
 import { pack, unpack } from "../../project/zip.ts";
 import { LookDialog, Projects } from "./Dialogs.tsx";
-import { Editor, type Jump } from "./Editor.tsx";
+import { Editor, type Hand, type Jump } from "./Editor.tsx";
 import { FileList } from "./Files.tsx";
 import { Share } from "./Share.tsx";
 import { BoxIcon, Close, CodeIcon, Down, FilesIcon, Look as LookIcon, People as PeopleIcon, Play, Stop } from "./icons.tsx";
 import { readLook, useIt, type Look } from "./look.ts";
 import { Result } from "./Result.tsx";
 import type { Runner } from "./run.ts";
+import { useMistake } from "./mistakes.ts";
+import { VersionsDialog } from "./Versions.tsx";
 import type { Workspace } from "./workspace.ts";
+
+/** The same names as in tidy.ts, which only loads when it's needed. */
+const tidies = /\.([cm]?[jt]s|[jt]sx|json|html?|css|md|py|sql)$/i;
 
 type Note = { id: number; text: string; undo?: () => void; button?: string };
 type Part = "files" | "code" | "result";
@@ -21,19 +26,22 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
   useSyncExternalStore(work.subscribe, () => work.version);
   useSyncExternalStore(runner.subscribe, () => runner.version);
   const [look, setLook] = useState<Look>(readLook);
-  const [open, setOpen] = useState<"projects" | "look" | "share" | null>(null);
+  const [open, setOpen] = useState<"projects" | "look" | "share" | "versions" | null>(null);
   const [part, setPart] = useState<Part>("code");
   const [jump, setJump] = useState<Jump | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   /** Whose result we're looking at, or null for our own. */
   const [watching, setWatching] = useState<string | null>(null);
   const [, setTyped] = useState(0);
+  const [tidying, setTidying] = useState(false);
+  const hand = useRef<Hand>(null);
   const finder = useRef<HTMLInputElement>(null);
 
   const about = work.about!;
   const { active } = about;
   const next = whatRuns(work.files, active, runner.target);
   const running = runner.busy;
+  const wrong = useMistake(work, runner, active);
 
   const tell = (text: string, undo?: () => void, button?: string) => setNote({ id: Date.now(), text, undo, button });
   const run = (target: Target | null = next) => {
@@ -47,6 +55,35 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
     work.show(path);
     setPart("code");
     if (line) setJump({ path, line, column, id: Date.now() });
+  };
+  const tidy = async () => {
+    if (!active || !tidies.test(active) || tidying) return;
+    const name = nameOf(active);
+    const editor = hand.current;
+    if (!editor) return;
+    if (wrong) return tell(`${name} can't be tidied until line ${wrong.line} is right. ${wrong.message}.`);
+    setTidying(true);
+    try {
+      const { tidy: ask } = await import("./tidy.ts");
+      // Someone may type while it's being worked out, and then it's worked out again.
+      for (let tries = 0; tries < 5; tries++) {
+        const before = editor.text();
+        const edits = await ask(active, before);
+        if (hand.current !== editor || work.about?.active !== active) return;
+        if (editor.text() !== before) continue;
+        if (!edits.length) return tell(`${name} is tidy already.`);
+        editor.edit(edits);
+        const after = editor.text();
+        return tell(`Tidied ${name}.`, () => (hand.current === editor && editor.text() === after ? editor.undo() : tell(`${name} has changed since then. Use undo in the editor, or go back to an earlier version.`)));
+      }
+      tell(`${name} keeps changing. Try again when nobody is typing in it.`);
+    } catch (error) {
+      const line = (error as { loc?: { start?: { line?: number } } }).loc?.start?.line;
+      tell(error instanceof TypeError ? "What tidies this language couldn't be downloaded. Check your internet connection, then try again."
+        : `${name} can't be tidied, because there's a mistake ${line ? `at line ${line}` : "in it"}.`);
+    } finally {
+      setTidying(false);
+    }
   };
   /** Goes to where someone else is. */
   const follow = (site: string) => {
@@ -206,7 +243,7 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
         <button className="plain switch" onClick={() => setOpen("projects")}>Projects<Down /></button>
         <button className="plain" onClick={download}>Download</button>
         <button className="quiet" onClick={() => setOpen("look")} title="Look and keys"><LookIcon /><span className="unseen">Look and keys</span></button>
-        <SaveState work={work} />
+        <SaveState work={work} onVersions={() => setOpen("versions")} />
         {work.live && <Faces work={work} onFollow={follow} />}
         <button className="plain share" onClick={() => setOpen("share")}><PeopleIcon /><span>Share</span>{work.live && work.live.people.length > 1 && <b aria-label="people here">{work.live.people.length}</b>}</button>
         <button className={`run${running ? " stop" : ""}`} onClick={() => (running ? runner.stop() : run())} disabled={!running && !next}>
@@ -219,10 +256,14 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
         onDelete={(place) => tell(`Deleted ${place}.`, work.delete(place))} />
       <Divider label="Width of the file list" value={look.files} from={140} to={480} onValue={(files) => change({ ...look, files })} measure={(x) => x} />
       <main className="code">
-        <Tabs tabs={about.tabs} active={active} onShow={(path) => work.show(path)} onClose={(path) => work.close(path)} />
+        <div className="code-top">
+          <Tabs tabs={about.tabs} active={active} onShow={(path) => work.show(path)} onClose={(path) => work.close(path)} />
+          {active && typeof content === "string" && tidies.test(active) && <button className="tidy" onClick={() => void tidy()} disabled={tidying} title="Tidy the lines and spaces in this file">{tidying ? "Tidying" : "Tidy"}</button>}
+        </div>
         {typeof content === "string" ? (
-          <Editor key={`${about.id} ${work.era}`} work={work} project={about.id} path={active!} wrap={look.wrap} jump={jump} onRun={() => run()} onSearch={search} />
+          <Editor key={`${about.id} ${work.era}`} work={work} project={about.id} path={active!} wrap={look.wrap} jump={jump} wrong={wrong} hand={hand} onRun={() => run()} onSearch={search} onTidy={() => void tidy()} />
         ) : content ? <Picture path={active!} content={content} /> : <p className="empty middle">{work.live && !work.live.loaded ? "Getting the project" : "Choose a file on the left to open it."}</p>}
+        <div role="status">{wrong && typeof content === "string" && <button className="wrong" onClick={() => show(active!, wrong.line, wrong.column)}><b>Line {wrong.line}</b><span>{wrong.message}</span></button>}</div>
       </main>
       <Divider label="Width of the result" value={look.result} from={20} to={70} onValue={(result) => change({ ...look, result })} measure={(x) => ((innerWidth - x) / innerWidth) * 100} flip />
       <Result live={work.live} colours={work.colours} watching={seen} onWatch={setWatching} runner={runner} files={work.files} next={next} onRun={() => run()} onJump={show} />
@@ -234,12 +275,21 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
       {note && (
         <div className="note" role="status" key={note.id}>
           <span>{note.text}</span>
-          {note.undo && <button onClick={() => (note.undo!(), setNote(null))}>{note.button ?? "Undo"}</button>}
+          {note.undo && <button onClick={() => (setNote(null), note.undo!())}>{note.button ?? "Undo"}</button>}
           <button className="quiet" onClick={() => setNote(null)} aria-label="Close this message"><Close /></button>
         </div>
       )}
-      {open === "projects" && <Projects work={work} onDownload={download} onClose={() => setOpen(null)} onZip={(file) => void openZip(file)} onOpen={(act) => (setOpen(null), act())} />}
+      {open === "projects" && <Projects work={work} onVersions={() => setOpen("versions")} onDownload={download} onClose={() => setOpen(null)} onZip={(file) => void openZip(file)} onOpen={(act) => (setOpen(null), act())} />}
       {open === "share" && <Share work={work} onFollow={follow} onClose={() => setOpen(null)} />}
+      {open === "versions" && (
+        <VersionsDialog work={work} onClose={() => setOpen(null)}
+          onCopy={(files) => (setOpen(null), work.create(about.name, files))}
+          onBack={(files, when) => {
+            setOpen(null);
+            const { left, undo } = work.restore(files);
+            tell(left.length ? `Went back to ${when}, without ${names(left)}, which didn't fit.` : `Went back to ${when}.`, undo);
+          }} />
+      )}
       {open === "look" && <LookDialog look={look} onLook={change} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -259,14 +309,14 @@ function ProjectName({ name, onName }: { name: string; onName: (name: string) =>
   );
 }
 
-function SaveState({ work }: { work: Workspace }) {
+function SaveState({ work, onVersions }: { work: Workspace; onVersions: () => void }) {
   const { problem, saved } = work.keep;
   if (problem) return <span className="saved bad" role="alert">{problem}. Download your project now.</span>;
   const { live } = work;
   if (live?.status === "offline") return <span className="saved off" role="status">Offline. What you change is sent when you're back</span>;
   if (live?.status === "full") return <span className="saved off" role="status">8 people are here already. What you change is sent when one leaves</span>;
-  if (live?.status === "online") return <span className={`saved${live.waiting ? " busy" : ""}`}>{live.waiting ? "Sending" : "Everyone has this version"}</span>;
-  return <span className={`saved${saved ? "" : " busy"}`}>{saved ? "Saved in this browser" : "Saving"}</span>;
+  if (live?.status === "online") return <button className={`saved${live.waiting ? " busy" : ""}`} title="Earlier versions" onClick={onVersions}>{live.waiting ? "Sending" : "Everyone has this version"}</button>;
+  return <button className={`saved${saved ? "" : " busy"}`} title="Earlier versions" onClick={onVersions}>{saved ? "Saved in this browser" : "Saving"}</button>;
 }
 
 /** Everyone else who is here. Press one to go where they are. */

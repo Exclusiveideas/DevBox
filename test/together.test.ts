@@ -76,7 +76,14 @@ test("everyone who edits, moves, deletes, leaves and returns ends up with the sa
       const undo = work.delete(path);
       if (roll(2)) undo();
     } else if (what === 3) work.rename(`Name ${step}`);
-    else if (what === 4 && step % 3 === 0) {
+    else if (what === 5) {
+      const [version] = await work.keep.versions.list(work.about!.id);
+      if (!version) continue;
+      const files = await work.keep.versions.files(version);
+      const { undo } = work.restore(files);
+      expect(look(work)[1]).toEqual([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
+      if (roll(2)) undo();
+    } else if (what === 4 && step % 3 === 0) {
       work.live!.drop();
       await work.keep.settled();
       work.live!.close();

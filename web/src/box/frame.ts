@@ -3,7 +3,7 @@ import type { Start } from "../../../project/say.ts";
 // This page is sandboxed: it has no address of its own, so a program in here can't reach
 // saved projects or cookies. It only starts workers, stops them, and passes messages on.
 
-type Order = { code: string } | { run: number; start: Start } | { stop: true } | { warm: Start["kind"] };
+type Order = { code: string } | { run: number; start: Start } | { stop: true } | { warm: Start["kind"] } | { check: unknown };
 
 // A page without an address can't start a module worker, so a tiny plain one imports the
 // real one, and keeps what arrives before that has loaded.
@@ -20,6 +20,19 @@ function make() {
 
 let running: Worker | null = null;
 let spare: { kind: Start["kind"]; worker: Worker } | null = null;
+/** A file to look over, until there's an answer. */
+let check: unknown = null;
+
+// The spare Python looks a file over while it waits for a program.
+function look() {
+  if (!check || spare?.kind !== "py") return;
+  spare.worker.onmessage = ({ data }) => {
+    if (!data?.checked) return;
+    check = null;
+    parent.postMessage(data, "*");
+  };
+  spare.worker.postMessage({ check });
+}
 
 addEventListener("message", ({ data, source: from }: MessageEvent<Order>) => {
   if (from !== parent) return;
@@ -42,6 +55,12 @@ addEventListener("message", ({ data, source: from }: MessageEvent<Order>) => {
     spare?.worker.terminate();
     spare = { kind: data.warm, worker: make() };
     spare.worker.postMessage(data);
+    look();
+    return;
+  }
+  if ("check" in data) {
+    check = data.check;
+    look();
     return;
   }
   running?.terminate();

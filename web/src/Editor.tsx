@@ -1,14 +1,17 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, undo } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput, indentUnit, LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Annotation, Compartment, EditorState, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { endingOf, nameOf } from "../../project/files.ts";
+import type { Wrong } from "../../project/wrong.ts";
+import { mistakes, setMistake } from "./mistakes.ts";
 import { others, setOthers, type Other } from "./others.ts";
+import type { Edit } from "./tidy.ts";
 import type { Workspace } from "./workspace.ts";
 
 const elsewhere = Annotation.define<boolean>();
@@ -39,7 +42,11 @@ const words = {
 
 export type Jump = { path: string; line: number; column?: number; id: number };
 
+/** Lets a button outside the editor change the text, as if it were typed. */
+export type Hand = { text: () => string; edit: (edits: Edit[]) => void; undo: () => void };
+
 type Props = {
+  wrong: Wrong | null; hand: RefObject<Hand | null>; onTidy: () => void;
   work: Workspace; project: string; path: string; wrap: boolean; jump: Jump | null;
   onRun: () => void; onSearch: () => void;
 };
@@ -48,13 +55,13 @@ type Props = {
  * Each file has its own text, cursor and undo history. The file's key is part of that state,
  * so whatever is typed always goes to the file it was typed in, however fast people switch.
  */
-export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Props) {
+export function Editor({ work, project, path, wrap, jump, wrong, hand, onRun, onSearch, onTidy }: Props) {
   const place = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const states = useRef(new Map<string, { state: EditorState; top: number }>());
   const key = work.keyOf(path);
-  const now = useRef({ path, key, wrap, onRun, onSearch });
-  now.current = { path, key, wrap, onRun, onSearch };
+  const now = useRef({ path, key, wrap, onRun, onSearch, onTidy });
+  now.current = { path, key, wrap, onRun, onSearch, onTidy };
 
   /** Tells the others where the cursor is. */
   const point = () => {
@@ -98,9 +105,10 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
     return EditorState.create({
       doc: String(work.files.get(at) ?? ""),
       extensions: [
-        owner,
+        owner, mistakes,
         keymap.of([
           { key: "Mod-Enter", run: () => (now.current.onRun(), true) },
+          { key: "Shift-Alt-f", run: () => (now.current.onTidy(), true) },
           { key: "Mod-s", run: () => true },
           { key: "Mod-Shift-f", run: () => (now.current.onSearch(), true) },
         ]),
@@ -126,6 +134,11 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
   useLayoutEffect(() => {
     const editor = new EditorView({ parent: place.current!, state: EditorState.create() });
     view.current = editor;
+    hand.current = {
+      text: () => editor.state.doc.toString(),
+      edit: (edits) => editor.dispatch({ changes: edits, userEvent: "input.tidy", annotations: isolateHistory.of("full"), scrollIntoView: true }),
+      undo: () => void undo(editor),
+    };
     const off = work.onText(({ path: at, key: id, elsewhere: other, patches }) => {
       if (!other) return;
       const text = at === null ? undefined : work.files.get(at);
@@ -149,6 +162,7 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
     work.onHere = draw;
     return () => {
       off();
+      hand.current = null;
       work.onHere = () => {};
       work.live?.here({ file: null, from: null, to: null });
       editor.destroy();
@@ -179,6 +193,8 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
   useEffect(() => {
     view.current!.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
   }, [wrap]);
+
+  useEffect(() => view.current!.dispatch({ effects: setMistake.of(wrong) }), [wrong, key]);
 
   useEffect(() => {
     if (!jump || jump.path !== path) return;

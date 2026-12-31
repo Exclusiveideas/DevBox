@@ -7,11 +7,14 @@ import { endingOf } from "./files.ts";
 export class Mistake extends Error {
   readonly path: string;
   readonly line: number;
-  constructor(message: string, path: string, line: number) {
+  /** Counts from 1. */
+  readonly column: number;
+  constructor(message: string, path: string, line: number, column = 1) {
     super(message);
     this.name = "SyntaxError";
     this.path = path;
     this.line = line;
+    this.column = column;
   }
 }
 
@@ -34,7 +37,7 @@ export function compile(path: string, source: string, how: { modules: "keep" | "
         transforms, filePath: path, disableESTransforms: true, production: true, jsxRuntime: "automatic", keepUnusedImports: false,
       }).code;
     } catch (error) {
-      throw mistake(error, path);
+      throw mistake(error, path, source);
     }
   }
   let tree: Node;
@@ -44,7 +47,7 @@ export function compile(path: string, source: string, how: { modules: "keep" | "
       allowAwaitOutsideFunction: how.await ?? how.modules === "keep", allowReturnOutsideFunction: how.modules === "require", allowHashBang: true,
     });
   } catch (error) {
-    throw mistake(error, path);
+    throw mistake(error, path, source);
   }
   const imports = new Set<string>();
   const add: [number, string][] = [];
@@ -72,8 +75,16 @@ export function compile(path: string, source: string, how: { modules: "keep" | "
   return { code: code.replace(/^#!/, "//"), imports: [...imports] };
 }
 
-function mistake(error: unknown, path: string): Mistake {
-  const { message, loc } = error as Error & { loc?: { line: number } };
-  const text = message.replace(/^Error transforming .*?: /, "").replace(/\s*\(\d+:\d+\)$/, "");
-  return new Mistake(text, path, loc?.line ?? 1);
+function mistake(error: unknown, path: string, source: string): Mistake {
+  const { message, loc } = error as Error & { loc?: { line: number; column: number } };
+  const line = loc?.line ?? 1;
+  const column = (loc?.column ?? 0) + 1;
+  let text = message.replace(/^Error transforming .*?: /, "").replace(/\s*\(\d+:\d+\)$/, "");
+  if (text === "Unexpected token") {
+    // The parser doesn't say which one, or that something above is still open.
+    const rest = source.split("\n").slice(line - 1).join("\n").slice(column - 1);
+    const word = /^\s*([\w$]+|\S)/.exec(rest)?.[1];
+    text = word ? `${word} isn't expected here` : "The file ends, but something in it is still open";
+  }
+  return new Mistake(text, path, line, column);
 }

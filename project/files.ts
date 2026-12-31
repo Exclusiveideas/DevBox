@@ -10,6 +10,8 @@ export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 export const endingOf = (path: string) => /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
 export const sizeOf = (content: Content) => content.length;
+export const same = (a: Content | undefined, b: Content | undefined) =>
+  a === b || (typeof a === "object" && typeof b === "object" && a.length === b.length && a.every((byte, at) => byte === b[at]));
 
 /** Returns what's wrong with a path in words for the person who typed it, or null. */
 export function wrongWith(path: string, files: Files, except?: string): string | null {

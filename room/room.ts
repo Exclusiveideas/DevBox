@@ -1,3 +1,4 @@
+import { difference } from "../project/difference.ts";
 import { freeName, wrongWith, type Content } from "../project/files.ts";
 import { idOf, later, mostText, size, type Change, type Edit, type Id } from "./change.ts";
 import { Text, type Patch } from "./text.ts";
@@ -198,7 +199,9 @@ export class Room {
   fill(file: File, content: Content) {
     if (typeof content !== "string") return void this.make({ t: "bytes", on: file.id, data: toBase64(content) });
     const text = content.replace(/\r\n?/g, "\n");
-    if (text !== file.text.toString()) this.edit(file, [{ from: 0, to: file.text.length, insert: text }]);
+    // Only what differs, so that the rest stays whoever's it was, and cursors stay where they are.
+    const edit = difference(file.text.toString(), text);
+    if (edit) this.edit(file, [edit]);
   }
 
   move(file: File, path: string | null) {
