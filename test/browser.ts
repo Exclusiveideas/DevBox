@@ -74,6 +74,18 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.locator(".console .link", { hasText: "line 8" }).click();
     assert.equal(await page.locator(".cm-lineNumbers .cm-activeLineGutter").innerText(), "8");
   },
+  async "a browser that tidies up while Python waits doesn't stop it"({ page, start, run, see, answer, write }) {
+    await start("Python");
+    await write("import js\nfrom pyodide.ffi import create_proxy\nfor turn in range(3):\n    for i in range(3000):\n        js.Array.of(create_proxy([i]), js.Uint8Array.new(5000))\n    print('Got ' + input('Next? '))\nprint('All done')");
+    await run();
+    for (const line of ["one", "two", "three"]) {
+      await see(/Next\? \n*$/, 20_000);
+      await page.waitForTimeout(300);
+      await answer(line);
+      await see(new RegExp(`Got ${line}`));
+    }
+    await see(/All done/);
+  },
   async "an endless loop can always be stopped"({ page, start, run, see, write }) {
     for (const [template, code] of [["JavaScript", "while (true) {}"], ["JavaScript", "while (true) console.log('x');"], ["Python", "while True: pass"], ["Python", "while True: print('x')"]] as const) {
       await start(template);
@@ -306,8 +318,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.locator(".name-field input").fill("Ada");
     await page.locator("dialog .run", { hasText: "Make a link" }).click();
     await page.keyboard.press("Escape");
-    await write("");
-    await page.keyboard.type("console.log('replayed');");
+    await write("console.log('replayed');");
     await run();
     await see(/replayed/);
     await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor();
