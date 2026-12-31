@@ -456,6 +456,7 @@ const work = async () => {
     } catch (error) {
       failed++;
       console.log(`✗ ${name}\n${String((error as Error).stack).slice(0, 1500)}`);
+      console.log("The result says:", await one.page.locator(".result").innerText({ timeout: 500 }).catch(() => "nothing"));
       await one.page.screenshot({ path: `/tmp/failed-${failed}.png` }).catch(() => {});
     }
     await one.close();

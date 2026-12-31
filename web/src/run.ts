@@ -56,15 +56,21 @@ export class Runner {
   private changed() {
     if (this.drawing) return;
     this.drawing = true;
-    const draw = () => requestAnimationFrame(() => {
+    const draw = () => {
+      if (!this.drawing) return;
       this.drawing = false;
       this.drawn = performance.now();
       this.version++;
       for (const listener of this.seen) listener();
-    });
+    };
+    // A browser gives no frames to a tab that's hidden, but others may be reading this result.
+    const next = () => {
+      const frame = requestAnimationFrame(() => (clearTimeout(late), draw()));
+      const late = setTimeout(() => (cancelAnimationFrame(frame), draw()), 200);
+    };
     const soon = this.drawn + 80 - performance.now();
-    if (soon > 0) setTimeout(draw, soon);
-    else draw();
+    if (soon > 0) setTimeout(next, soon);
+    else next();
   }
 
   /** Goes up with each run. */
