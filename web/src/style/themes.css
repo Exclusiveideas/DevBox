@@ -1,0 +1,37 @@
+/* Each theme colours the whole site: --ground is behind everything, --sheet is where you write. */
+:root, [data-theme="night"] {
+  color-scheme: dark;
+  --ground: #101113; --sheet: #17181b; --raised: #24262b; --line: #34373d; --ink: #ecedee; --soft: #a1a5ad;
+  --red: #eb3b14; --go: #d2330e; --on-go: #fff; --bad: #ff8166; --warn: #e6b450; --pick: #3a3f49;
+  --s-word: #ff8a6b; --s-text: #a8cc8c; --s-number: #e6b450; --s-name: #8fc1e8; --s-type: #c9b3ea; --s-tag: #ff8a6b; --s-note: #858a93;
+}
+[data-theme="day"] {
+  color-scheme: light;
+  --ground: #eceef0; --sheet: #fff; --raised: #e2e5e8; --line: #cdd1d6; --ink: #1a1c1f; --soft: #5b6068;
+  --red: #e03510; --go: #c92f0c; --on-go: #fff; --bad: #b52a0b; --warn: #855700; --pick: #cfdcea;
+  --s-word: #b8300f; --s-text: #37701f; --s-number: #8a5800; --s-name: #1c5c94; --s-type: #6b40a8; --s-tag: #b8300f; --s-note: #6a7078;
+}
+[data-theme="paper"] {
+  color-scheme: light;
+  --ground: #eee8d5; --sheet: #fdf6e3; --raised: #e3dcc6; --line: #d3cbb3; --ink: #2f444b; --soft: #586e75;
+  --red: #dc322f; --go: #c22a27; --on-go: #fff; --bad: #b52421; --warn: #7d5f00; --pick: #dcd8bf;
+  --s-word: #5c6d00; --s-text: #1b7a72; --s-number: #b02a72; --s-name: #1d6fa8; --s-type: #8a6500; --s-tag: #1d6fa8; --s-note: #6d7b7c;
+}
+[data-theme="nord"] {
+  color-scheme: dark;
+  --ground: #272c36; --sheet: #2e3440; --raised: #3b4252; --line: #4c566a; --ink: #e5e9f0; --soft: #b0b9c9;
+  --red: #e0707b; --go: #a83f4b; --on-go: #fff; --bad: #f2a0a8; --warn: #ebcb8b; --pick: #4c566a;
+  --s-word: #88aed4; --s-text: #a3be8c; --s-number: #cda5c6; --s-name: #88c0d0; --s-type: #8fbcbb; --s-tag: #88aed4; --s-note: #97a3b8;
+}
+[data-theme="monokai"] {
+  color-scheme: dark;
+  --ground: #1d1e19; --sheet: #272822; --raised: #3a3b33; --line: #4a4b41; --ink: #f8f8f2; --soft: #b5b3a4;
+  --red: #f92672; --go: #c4125a; --on-go: #fff; --bad: #ff85b0; --warn: #fd971f; --pick: #49483e;
+  --s-word: #ff6a9e; --s-text: #e6db74; --s-number: #b995ff; --s-name: #a6e22e; --s-type: #66d9ef; --s-tag: #ff6a9e; --s-note: #9c9882;
+}
+[data-theme="contrast"] {
+  color-scheme: dark;
+  --ground: #000; --sheet: #000; --raised: #262626; --line: #8c8c8c; --ink: #fff; --soft: #e0e0e0;
+  --red: #ff5c38; --go: #fff; --on-go: #000; --bad: #ff9d85; --warn: #ffd75e; --pick: #264f78;
+  --s-word: #ff9d85; --s-text: #b8f0a0; --s-number: #ffd75e; --s-name: #9cdcfe; --s-type: #e0c8ff; --s-tag: #ff9d85; --s-note: #c8c8c8;
+}
