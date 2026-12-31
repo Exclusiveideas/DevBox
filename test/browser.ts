@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chromium, firefox, webkit, type Browser, type Page } from "playwright-core";
+import { chromium, firefox, webkit, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 
 // Uses DevBox the way a visitor does, in a real browser, against the real server.
 
@@ -485,7 +485,9 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor({ state: "attached" });
     assert.deepEqual(await kept(), {});
   },
-  async "a public project opens from GitHub"({ page, kept }) {
+  async "a public project opens from GitHub"(_visit, browser) {
+    // What passes through DevBox's own worker never reaches the stand-in for GitHub in WebKit.
+    const { page, kept, close } = await visit(browser, { serviceWorkers: "block" });
     const files: Record<string, string> = { "README.md": "# Hi", "src/main.py": "print('from GitHub')", "src/node_modules/x.js": "no", "src/lib/a b.py": "x = 1" };
     const asked: string[] = [];
     await page.context().route("https://api.github.com/**", (route) => {
@@ -501,7 +503,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.getByText("Open from GitHub").click();
     await page.locator(".from input").fill("https://github.com/ada/tools");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.title.startsWith("tools"));
+    await page.waitForFunction(() => document.title.startsWith("tools")).catch(async () => assert.fail(`DevBox says: ${await page.locator(".note").innerText({ timeout: 500 }).catch(() => "nothing")}`));
     await page.waitForTimeout(200);
     assert.deepEqual(await kept(), { "README.md": "# Hi", "src/main.py": "print('from GitHub')", "src/lib/a b.py": "x = 1" });
     // A folder, on a branch with a slash in its name.
@@ -511,6 +513,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     assert.deepEqual(await kept(), { "main.py": "print('from GitHub')", "lib/a b.py": "x = 1" });
     await page.goto(`${site}/g/ada/tools/tree/nothing`);
     await page.getByText("There's no such public project").waitFor();
+    await close();
   },
   async "a copy inside another page can be changed and run, and keeps nothing"({ page, write, start }, browser) {
     await start("JavaScript");
@@ -521,8 +524,8 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     const context = await browser.newContext();
     const blog = await context.newPage();
     blog.setDefaultTimeout(8000);
-    // Another website, with a small DevBox in it, and one that tries to hold all of DevBox.
-    const blogs = createServer((req, res) => void res.setHeader("Content-Type", "text/html").end(req.url === "/all" ? `<iframe src="${site}/"></iframe>` : `<h1>My blog</h1>${html}`)).listen(port + 1);
+    // Another website, with a small DevBox in it.
+    const blogs = createServer((_req, res) => void res.setHeader("Content-Type", "text/html").end(`<h1>My blog</h1>${html}`)).listen(port + 1);
     await blog.goto(`http://127.0.0.1:${port + 1}/`);
     const inside = blog.frameLocator("iframe").first();
     await inside.getByRole("button", { name: "Run", exact: true }).click();
@@ -533,11 +536,11 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await inside.getByRole("button", { name: "Run", exact: true }).click();
     await inside.locator(".console", { hasText: "changed 42" }).waitFor();
     // DevBox itself can't be put inside another page.
-    await blog.goto(`http://127.0.0.1:${port + 1}/all`);
-    await blog.waitForTimeout(500);
-    assert.equal(await blog.frameLocator("iframe").locator(".app").count().catch(() => 0), 0);
+    for (const path of ["/", "/reports", `/r/${"a".repeat(16)}`, "/g/ada/tools"])
+      assert.match((await fetch(site + path)).headers.get("content-security-policy")!, /frame-ancestors 'none'/, path);
     await context.close();
     blogs.close();
+    blogs.closeAllConnections();
   },
   async "a copy opens for someone else, and nothing in it starts by itself"({ page, write }, browser) {
     await page.locator(".row-name", { hasText: "script.js" }).click();
@@ -582,8 +585,8 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
   },
 };
 
-async function visit(browser: Browser): Promise<Visit & { close: () => Promise<void>; broken: string[] }> {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+async function visit(browser: Browser, options: BrowserContextOptions = {}): Promise<Visit & { close: () => Promise<void>; broken: string[] }> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const broken: string[] = [];
@@ -663,16 +666,18 @@ const work = async () => {
     const began = Date.now();
     const one = await visit(browser);
     try {
-      await test(one, browser);
+      // Some steps wait for ever if a browser never answers.
+      await Promise.race([test(one, browser), new Promise((_, stop) => setTimeout(() => stop(new Error("This took more than a minute")), 60_000).unref())]);
       assert.deepEqual(one.broken, []);
       console.log(`✓ ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)`);
     } catch (error) {
       failed++;
       console.log(`✗ ${name}\n${String((error as Error).stack).slice(0, 1500)}`);
+      console.log("The message says:", await one.page.locator(".note").innerText({ timeout: 500 }).catch(() => "nothing"));
       console.log("The result says:", await one.page.locator(".result").innerText({ timeout: 500 }).catch(() => "nothing"));
       await one.page.screenshot({ path: `/tmp/failed-${failed}.png` }).catch(() => {});
     }
-    await one.close();
+    await Promise.race([one.close(), new Promise((done) => setTimeout(done, 5000).unref())]);
   }
 };
 await Promise.all([work(), work(), work(), work()]);
