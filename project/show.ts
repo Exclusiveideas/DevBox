@@ -19,7 +19,14 @@ export function makeShow() {
   }
 
   function object(value: object, depth: number, above: unknown[]): string {
-    if (value instanceof Error) return value.stack?.includes(value.message) ? value.stack : `${value.name}: ${value.message}`;
+    if (value instanceof Error) {
+      const title = `${value.name}: ${value.message}`;
+      const stack = value.stack ?? "";
+      if (/^\s+at /m.test(stack) || stack.startsWith(title)) return stack;
+      // Firefox and Safari write "name@file:1:2", and leave out what went wrong.
+      const calls = stack.split("\n").map((one) => /^(?:async\*)?(.*?)(?:\/<)*@(.+:\d+:\d+)$/.exec(one)).filter((one) => one !== null);
+      return [title, ...calls.map(([, name, place]) => (/^[\w$.]+$/.test(name!) && name !== "anonymous" ? `    at ${name} (${place})` : `    at ${place}`))].join("\n");
+    }
     if (value instanceof Date) return isNaN(+value) ? "Invalid Date" : value.toISOString();
     if (value instanceof RegExp) return String(value);
     if (value instanceof Promise) return "Promise";

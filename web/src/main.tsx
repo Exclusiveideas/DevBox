@@ -107,3 +107,5 @@ else
       </main>,
     ),
   );
+
+void navigator.serviceWorker?.register("/offline.js").catch(() => {}); // without it, DevBox needs the internet to open

@@ -8,8 +8,9 @@ const now = performance.now.bind(performance);
 const later = self.setTimeout.bind(self);
 
 const moment = 100;
-const free = 200;
+const free = 50;
 const most = 20_000;
+const lines = 1000;
 
 let began = 0;
 let sent = 0;
@@ -47,6 +48,13 @@ export function say(what: Say) {
 }
 
 export function flush() {
+  // Very short lines take as long to draw as long ones.
+  let cut = held?.text.length ?? 0;
+  for (let n = 0; n <= lines && cut > 0; n++) cut = held!.text.lastIndexOf("\n", cut - 1);
+  if (held && cut > 0) {
+    left += cut + 1;
+    held.text = held.text.slice(cut + 1);
+  }
   if (left) post({ kind: "note", text: `The program printed too fast, so ${left.toLocaleString("en")} characters were left out here.` });
   left = 0;
   if (held) post(held);

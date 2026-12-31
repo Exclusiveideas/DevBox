@@ -21,11 +21,27 @@ export function addressOf(name: string): string | null {
   return null;
 }
 
+/** Runs work without internet once they have run before, even in browsers that keep little by themselves. */
+const shelf = typeof caches === "undefined" ? Promise.resolve(null) : caches.open("parts").catch(() => null);
+const current = (address: string) => address.includes(`/${PYTHON}/`) || address.includes(`/v${PYTHON}/`) || address.endsWith(worker) || address.endsWith(sqlite);
+
+async function put(address: string, res: Response) {
+  const kept = await shelf;
+  if (!kept) return;
+  await kept.put(address, res);
+  for (const old of await kept.keys()) if (!current(old.url)) await kept.delete(old);
+}
+
 async function get(address: string, integrity = ""): Promise<Response> {
+  const known = await (await shelf)?.match(address).catch(() => undefined);
+  if (known) return known;
   for (let tries = 2; ; tries--) {
     try {
       const res = await fetch(address, { integrity });
-      if (res.ok) return res;
+      if (res.ok) {
+        put(address, res.clone()).catch(() => {}); // no space left, or a private window
+        return res;
+      }
       throw new Error(String(res.status));
     } catch (error) {
       if (!tries) throw error;

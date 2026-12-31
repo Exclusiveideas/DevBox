@@ -12,7 +12,7 @@ import { Workspace } from "../web/src/workspace.ts";
 
 const port = 4920;
 const folder = mkdtempSync(join(tmpdir(), "devbox-"));
-const server = spawn(process.execPath, ["server/main.ts"], { env: { ...process.env, PORT: String(port), DATA: folder }, stdio: ["ignore", "pipe", "ignore"] });
+const server = spawn(process.execPath, ["server/main.ts"], { env: { ...process.env, PORT: String(port), DATA: folder }, stdio: ["ignore", "pipe", "inherit"] });
 
 beforeAll(async () => {
   vi.stubGlobal("BroadcastChannel", undefined);

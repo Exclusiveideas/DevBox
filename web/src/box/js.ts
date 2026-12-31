@@ -169,7 +169,7 @@ export async function runJs({ path, files, input }: Start): Promise<boolean> {
 export function tidy(text: string): string {
   return text
     .split("\n")
-    .filter((line) => !/^\s+at .*(blob:|\/assets\/|node:|<anonymous>\)?$)/.test(line) && !/^[^\n]*@(blob:|https?:\/\/[^ ]*\/assets\/)/.test(line))
+    .filter((line) => !/^\s+at .*(blob:|\/assets\/|node:|\[native code\]|<anonymous>\)?$)/.test(line) && !/^[^\n]*@(blob:|https?:\/\/[^ ]*\/assets\/)/.test(line))
     .map((line) => line.replaceAll(mark, "").replace(/^(\s+at )(?:async )?eval \(([^)]+)\)$/, "$1$2"))
     .join("\n");
 }

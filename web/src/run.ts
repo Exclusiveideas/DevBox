@@ -6,7 +6,13 @@ import type { Workspace } from "./workspace.ts";
 
 export type State = "idle" | "loading" | "running" | "asking" | "live";
 
-const most = { entries: 1500, text: 120_000 };
+const most = { entries: 1500, weight: 200_000 };
+/** How hard a text is to draw. A line costs something, however short it is. */
+const weigh = (text: string) => {
+  let weight = text.length;
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) weight += 24;
+  return weight;
+};
 
 /** Runs the project's programs and pages, and keeps what they print. */
 export class Runner {
@@ -33,6 +39,7 @@ export class Runner {
   private kept = new Map<string, Record<string, string>>();
   private seen = new Set<() => void>();
   private drawing = false;
+  private drawn = 0;
   private readonly work: Workspace;
 
   constructor(work: Workspace) {
@@ -45,15 +52,19 @@ export class Runner {
     return () => void this.seen.delete(listener);
   };
 
-  /** Many lines can arrive between two frames, so they're drawn together. */
+  /** Many lines can arrive in a moment, so they're drawn together. The rest of the time is for clicks, such as Stop. */
   private changed() {
     if (this.drawing) return;
     this.drawing = true;
-    requestAnimationFrame(() => {
+    const draw = () => requestAnimationFrame(() => {
       this.drawing = false;
+      this.drawn = performance.now();
       this.version++;
       for (const listener of this.seen) listener();
     });
+    const soon = this.drawn + 80 - performance.now();
+    if (soon > 0) setTimeout(draw, soon);
+    else draw();
   }
 
   /** Goes up with each run. */
@@ -253,10 +264,10 @@ export class Runner {
     if (last && "text" in last && "text" in entry && last.kind === entry.kind && last.kind !== "note" && last.kind !== "in" && last.text.length < 10_000)
       this.entries = [...this.entries.slice(0, -1), { ...last, text: last.text + entry.text }];
     else this.entries = [...this.entries, { ...entry, id: this.nextId++ } as Entry];
-    this.size += "text" in entry ? entry.text.length : 0;
-    while (this.entries.length > most.entries || (this.size > most.text && this.entries.length > 1)) {
+    this.size += "text" in entry ? weigh(entry.text) : 0;
+    while (this.entries.length > most.entries || (this.size > most.weight && this.entries.length > 1)) {
       const [gone, ...rest] = this.entries;
-      this.size -= gone && "text" in gone ? gone.text.length : 0;
+      this.size -= gone && "text" in gone ? weigh(gone.text) : 0;
       this.entries = rest;
     }
     this.changed();

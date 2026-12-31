@@ -31,8 +31,8 @@ moving and deleting files work the same way: if two people do it at once, the la
 counts, and a deleted file can always be put back.
 
 What you type counts at once on your screen. Your browser keeps each change until the server
-says it's on disk. So you can lose the connection, close the page and go on writing without
-internet, and it all arrives later. The server writes to SQLite before it tells anyone.
+says it's on disk. DevBox also opens without internet. So you can lose the connection, close
+the page, open it again and go on writing, and it all arrives later. The server writes to SQLite before it tells anyone.
 
 | Shared | Who can open it | When it's deleted |
 | --- | --- | --- |

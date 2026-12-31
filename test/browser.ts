@@ -7,6 +7,7 @@ import { chromium, firefox, webkit, type Browser, type Page } from "playwright-c
 
 // Uses DevBox the way a visitor does, in a real browser, against the real server.
 
+const browserName = (process.env.BROWSER ?? "chromium") as "chromium" | "firefox" | "webkit";
 const port = 4810;
 const folder = mkdtempSync(join(tmpdir(), "devbox-"));
 const site = `http://localhost:${port}`;
@@ -105,7 +106,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     assert.match(await see(/SyntaxError/), /main\.js:2/);
     await write("const f = () => {\n  null.x;\n};\nf();");
     await run();
-    assert.match(await see(/TypeError/), /at f \(main\.js:2:8\)\n\s+at main\.js:4:1/);
+    assert.match(await see(/TypeError/), browserName === "chromium" ? /at f \(main\.js:2:8\)\n\s+at main\.js:4:1/ : /at f \(main\.js:2:\d+\)\n\s+at main\.js:4:\d+/);
     await write("document.title");
     await run();
     await see(/ran on its own, without a page/);
@@ -298,6 +299,29 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await ben.locator(".row-name", { hasText: "say.js" }).waitFor();
     await context.close();
   },
+  async "it opens without the internet, and a shared project catches up"({ page, write, newFile, kept }) {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      while (!(await caches.match("/"))) await new Promise((done) => setTimeout(done, 50));
+    });
+    await newFile("notes.txt");
+    await write("before");
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.locator(".cm-content", { hasText: "before" }).waitFor();
+    await page.locator(".share").click();
+    await page.locator(".name-field input").fill("Ada");
+    await page.locator("dialog .run", { hasText: "Make a link" }).click();
+    await page.keyboard.press("Escape");
+    await write("written offline");
+    await page.locator(".saved.off").waitFor();
+    await page.waitForTimeout(100);
+    await page.reload();
+    await page.locator(".cm-content", { hasText: "written offline" }).waitFor();
+    await page.context().setOffline(false);
+    await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor({ state: "attached" });
+    assert.deepEqual(await kept(), {});
+  },
   async "a copy opens for someone else, and nothing in it starts by itself"({ page, write }, browser) {
     await page.locator(".row-name", { hasText: "script.js" }).click();
     await write('document.body.textContent = "from a friend";');
@@ -308,7 +332,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     const other = await context.newPage();
     await other.goto(link);
     await other.locator(".empty", { hasText: "Press Run index.html" }).waitFor();
-    assert.match(await other.title(), /^Boxes/);
+    await other.waitForFunction(() => document.title.startsWith("Boxes"));
     assert.equal(await other.locator("iframe.page").count(), 0);
     await other.locator(".top .run").click();
     await other.frameLocator("iframe.page").getByText("from a friend").waitFor();
@@ -412,7 +436,7 @@ process.on("exit", () => {
   server?.kill();
   rmSync(folder, { recursive: true, force: true });
 });
-const browser = await { chromium, firefox, webkit }[(process.env.BROWSER ?? "chromium") as "chromium"].launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+const browser = await { chromium, firefox, webkit }[browserName].launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 await serve();
 let failed = 0;
 const waiting = Object.entries(tests).filter(([name]) => !only || only.test(name));

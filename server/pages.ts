@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { extname, join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -43,7 +43,8 @@ export function pages(folder: string): RequestListener {
       });
     }
   };
-  read("/");
+  // Tests of the rooms run before the pages are built.
+  if (existsSync(folder)) read("/");
 
   return (req, res) => {
     const path = (req.url ?? "/").split("?")[0]!;
