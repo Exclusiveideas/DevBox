@@ -1,17 +1,35 @@
 import type { Content } from "../../project/files.ts";
+import type { Log, Logged } from "./live.ts";
 
 // Everything is kept in this browser, in IndexedDB: one record for each project,
-// and one for each file, so typing in one file never rewrites another.
+// and one for each file, so typing in one file never rewrites another. A project that
+// people share is kept as its changes instead, so it opens and works without the internet.
 
-export type About = { id: string; name: string; made: number; opened: number; tabs: string[]; active: string | null };
+export type About = {
+  id: string; name: string; made: number; opened: number; tabs: string[]; active: string | null;
+  /** The room this project is in, if people share it. */
+  room?: string;
+  /** The link it was copied from. */
+  copy?: string;
+  /** Someone else made it, and it hasn't been run here yet. Nothing in it starts by itself. */
+  strange?: boolean;
+};
 type Kept = { project: string; path: string; content: Content };
-type Write = { store: "projects"; key: string; value: About | null } | { store: "files"; key: [string, string]; value: Kept | null };
+type KeptChange = Logged & { room: string; site: string; count: number };
+type Write =
+  | { store: "projects"; key: string; value: About | null }
+  | { store: "files"; key: [string, string]; value: Kept | null }
+  | { store: "changes"; key: [string, string, number] | IDBKeyRange; value: KeptChange | null }
+  | { store: "rooms"; key: string; value: { room: string; upTo: number } | null };
+const stores = ["projects", "files", "changes", "rooms"] as const;
 
 const wait = <T>(request: IDBRequest<T>) =>
   new Promise<T>((done, fail) => {
     request.onsuccess = () => done(request.result);
     request.onerror = () => fail(request.error);
   });
+
+const all = (room: string) => IDBKeyRange.bound([room], [room, []]);
 
 export class Keep {
   private db: Promise<IDBDatabase>;
@@ -24,10 +42,14 @@ export class Keep {
 
   constructor(factory: IDBFactory = indexedDB, name = "devbox") {
     this.db = new Promise((done, fail) => {
-      const request = factory.open(name, 1);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore("projects", { keyPath: "id" });
-        request.result.createObjectStore("files", { keyPath: ["project", "path"] });
+      const request = factory.open(name, 2);
+      request.onupgradeneeded = ({ oldVersion }) => {
+        if (oldVersion < 1) {
+          request.result.createObjectStore("projects", { keyPath: "id" });
+          request.result.createObjectStore("files", { keyPath: ["project", "path"] });
+        }
+        request.result.createObjectStore("changes", { keyPath: ["room", "site", "count"] });
+        request.result.createObjectStore("rooms", { keyPath: "room" });
       };
       request.onsuccess = () => {
         // A newer version of DevBox in another tab may need to change the tables.
@@ -69,12 +91,40 @@ export class Keep {
     await this.settled();
   }
 
+  /** Where a shared project keeps its changes. */
+  log(room: string): Log {
+    return {
+      load: async () => {
+        await this.settled();
+        const read = (await this.db).transaction(["changes", "rooms"]);
+        const [changes, about] = await Promise.all([
+          wait<KeptChange[]>(read.objectStore("changes").getAll(all(room))),
+          wait<{ upTo: number } | undefined>(read.objectStore("rooms").get(room)),
+        ]);
+        return { changes: changes.map(({ change, sent }) => ({ change, sent })), upTo: about?.upTo ?? 0 };
+      },
+      add: (entries, upTo) => {
+        for (const { change, sent } of entries) {
+          const { site, count } = change;
+          this.put(`c ${room} ${site} ${count}`, { store: "changes", key: [room, site, count], value: { room, site, count, change, sent } });
+        }
+        if (upTo !== undefined) this.put(`r ${room}`, { store: "rooms", key: room, value: { room, upTo } });
+      },
+      clear: () => {
+        for (const name of this.waiting.keys()) if (name.startsWith(`c ${room} `)) this.waiting.delete(name);
+        this.put(`x ${room}`, { store: "changes", key: all(room), value: null });
+        this.put(`r ${room}`, { store: "rooms", key: room, value: null });
+      },
+    };
+  }
+
   /** Resolves when nothing is waiting to be written. */
   settled(): Promise<void> {
     return this.saved ? Promise.resolve() : new Promise((done) => this.idle.push(done));
   }
 
   private put(name: string, write: Write) {
+    this.waiting.delete(name); // so that the newest is written last
     this.waiting.set(name, write);
     if (!this.busy) void this.write();
   }
@@ -90,7 +140,7 @@ export class Keep {
       try {
         const db = await this.db;
         await new Promise<void>((done, fail) => {
-          const change = db.transaction(["projects", "files"], "readwrite");
+          const change = db.transaction(stores, "readwrite");
           for (const { store, key, value } of batch.values()) {
             if (value === null) change.objectStore(store).delete(key);
             else change.objectStore(store).put(value);
@@ -102,7 +152,12 @@ export class Keep {
         pause = 0;
       } catch (error) {
         // Nothing of the batch was written. Keep it, under anything newer, and try again.
-        this.waiting = new Map([...batch, ...this.waiting]);
+        const newer = this.waiting;
+        this.waiting = batch;
+        for (const [name, write] of newer) {
+          this.waiting.delete(name);
+          this.waiting.set(name, write);
+        }
         this.problem = (error as Error | null)?.name === "QuotaExceededError" ? "This browser has no space left for DevBox" : "This browser won't let DevBox save";
         this.onChange();
         pause = Math.min(10_000, pause ? pause * 2 : 500);

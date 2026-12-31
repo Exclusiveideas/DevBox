@@ -5,13 +5,17 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# The server needs nothing from npm.
 FROM node:24-alpine
 WORKDIR /app
-COPY package.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY project ./project
+COPY room ./room
 COPY server ./server
 COPY --from=web /app/web/dist ./web/dist
-ENV PORT=3000
+# My deploy platform keeps this folder when a new version replaces the old one.
+RUN mkdir -p /storage && chown node /storage
+ENV STORAGE_DIR=/storage PORT=3000
 EXPOSE 3000
 USER node
 CMD ["node", "server/main.ts"]

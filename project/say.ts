@@ -29,3 +29,16 @@ export function isSay(value: unknown): value is Say {
     default: return say.kind === "started";
   }
 }
+
+/** One thing in the result: a stretch of text, or a table. */
+export type Entry =
+  | { id: number; kind: "out" | "err" | "warn" | "note" | "in"; text: string }
+  | { id: number; kind: "table"; columns: string[]; rows: string[][]; more: number };
+
+export function isEntry(value: unknown): value is Entry {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, kind, text, columns, rows, more } = value as Record<string, unknown>;
+  if (!Number.isInteger(id)) return false;
+  if (kind === "table") return texts(columns) && Array.isArray(rows) && rows.every(texts) && typeof more === "number";
+  return ["out", "err", "warn", "note", "in"].includes(kind as string) && typeof text === "string";
+}

@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, firefox, webkit, type Browser, type Page } from "playwright-core";
 
 // Uses DevBox the way a visitor does, in a real browser, against the real server.
 
+const browserName = (process.env.BROWSER ?? "chromium") as "chromium" | "firefox" | "webkit";
 const port = 4810;
+const folder = mkdtempSync(join(tmpdir(), "devbox-"));
 const site = `http://localhost:${port}`;
 let server: ChildProcess | undefined;
 const serve = async () => {
-  server = spawn(process.execPath, ["server/main.ts"], { env: { ...process.env, PORT: String(port), PATIENCE: "1500" }, stdio: ["ignore", "pipe", "inherit"] });
+  server = spawn(process.execPath, ["server/main.ts"], { env: { ...process.env, PORT: String(port), PATIENCE: "1500", DATA: folder }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise((ready) => server!.stdout!.once("data", ready));
 };
 
@@ -102,7 +106,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     assert.match(await see(/SyntaxError/), /main\.js:2/);
     await write("const f = () => {\n  null.x;\n};\nf();");
     await run();
-    assert.match(await see(/TypeError/), /at f \(main\.js:2:8\)\n\s+at main\.js:4:1/);
+    assert.match(await see(/TypeError/), browserName === "chromium" ? /at f \(main\.js:2:8\)\n\s+at main\.js:4:1/ : /at f \(main\.js:2:\d+\)\n\s+at main\.js:4:\d+/);
     await write("document.title");
     await run();
     await see(/ran on its own, without a page/);
@@ -211,6 +215,145 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.waitForTimeout(150);
     assert.deepEqual(await kept(), before);
   },
+  async "two people write together, offline too, and nothing is lost"({ page, start, write, see, run, newFile }, browser) {
+    await start("JavaScript");
+    await write("one\ntwo\nthree");
+    await page.locator(".share").click();
+    await page.locator(".name-field input").fill("Ada");
+    await page.locator("dialog .run", { hasText: "Make a link" }).click();
+    const link = `http://${await page.locator(".link-row input").inputValue()}`;
+    await page.keyboard.press("Escape");
+
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ben = await context.newPage();
+    ben.setDefaultTimeout(6000);
+    await ben.goto(link);
+    await ben.locator(".name-field input").fill("Ben");
+    await ben.keyboard.press("Enter");
+    const text = (on: Page) => on.evaluate(() => [...document.querySelectorAll(".cm-line")].map((line) => [...line.childNodes].filter((node) => !(node as Element).classList?.contains("other")).map((node) => node.textContent).join("")).join("\n"));
+    const same = async (words: RegExp) => {
+      for (let i = 0; ; i++) {
+        const [a, b] = await Promise.all([text(page), text(ben)]);
+        if (a === b && words.test(a)) return a;
+        if (i > 100) throw new Error(`Waited for ${words}\nAda has ${a}\nBen has ${b}`);
+        await page.waitForTimeout(50);
+      }
+    };
+    await same(/^one\ntwo\nthree$/);
+
+    // Both type at once, in different places.
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+Home");
+    await ben.locator(".cm-content").click();
+    await ben.keyboard.press("Control+End");
+    await Promise.all([page.keyboard.type("// Ada was here. ", { delay: 8 }), ben.keyboard.type(" // Ben was here.", { delay: 9 })]);
+    await same(/^\/\/ Ada was here\. one\ntwo\nthree \/\/ Ben was here\.$/);
+    assert.equal(await page.locator(".other").getAttribute("data-name"), "Ben");
+    assert.equal(await page.locator(".faces button").getAttribute("aria-label"), "Ben is in main.js. Go there");
+
+    // Undo only takes back your own.
+    await page.keyboard.press("Control+z");
+    await same(/^one\ntwo\nthree \/\/ Ben was here\.$/);
+
+    // Offline, each goes on.
+    await context.setOffline(true);
+    await ben.locator(".saved.off").waitFor();
+    await ben.keyboard.type(" Offline.");
+    await page.keyboard.type("Meanwhile. ");
+    await ben.waitForTimeout(100);
+    await context.setOffline(false);
+    await same(/^Meanwhile\. one\ntwo\nthree \/\/ Ben was here\. Offline\.$/);
+
+    // Ada moves the file while Ben types in it.
+    await page.locator(".row-name", { hasText: "main.js" }).focus();
+    await page.keyboard.press("F2");
+    await page.locator(".naming input").fill("src/start.js");
+    await Promise.all([page.keyboard.press("Enter"), ben.keyboard.type("!!", { delay: 30 })]);
+    await ben.locator(".tab.on", { hasText: "start.js" }).waitFor();
+    await ben.keyboard.type("?");
+    await same(/Offline\.!!\?$/);
+
+    // What one runs, the other can read.
+    await newFile("say.js");
+    await write('console.log("hello from Ada");');
+    await run();
+    await see(/hello from Ada/);
+    await ben.locator(".console", { hasText: "hello from Ada" }).waitFor();
+    assert.match(await ben.locator(".result-name").innerText(), /say\.js\s*Finished/);
+
+    // Deleting tells the other person, who can undo it.
+    await page.locator(".row-name", { hasText: "start.js" }).focus();
+    await page.keyboard.press("Delete");
+    await ben.locator(".note", { hasText: "Ada deleted src/start.js" }).getByText("Put it back").click();
+    await page.locator(".row-name", { hasText: "start.js" }).waitFor();
+
+    // The address is the link, and leaving keeps everything.
+    assert.equal(new URL(page.url()).pathname, new URL(link).pathname);
+    await ben.reload();
+    await ben.locator(".row-name", { hasText: "say.js" }).waitFor();
+    await ben.locator(".share").click();
+    await ben.getByText("Leave, and keep it for myself").click();
+    await ben.waitForFunction(() => location.hash.length > 1);
+    assert.equal(await ben.locator(".row-name").count(), 3);
+    await ben.reload();
+    await ben.locator(".row-name", { hasText: "say.js" }).waitFor();
+    await context.close();
+  },
+  async "it opens without the internet, and a shared project catches up"({ page, write, newFile, kept }) {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      while (!(await caches.match("/"))) await new Promise((done) => setTimeout(done, 50));
+    });
+    // Being offline doesn't stop live connections in every test browser, so this does.
+    let away = true;
+    await page.context().routeWebSocket(/\/live\//, (socket) => void (away ? socket.close() : socket.connectToServer()));
+    await newFile("notes.txt");
+    await write("before");
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.locator(".cm-content", { hasText: "before" }).waitFor();
+    await page.locator(".share").click();
+    await page.locator(".name-field input").fill("Ada");
+    await page.locator("dialog .run", { hasText: "Make a link" }).click();
+    await page.keyboard.press("Escape");
+    await write("written offline");
+    await page.locator(".saved.off").waitFor();
+    await page.waitForTimeout(100);
+    await page.reload();
+    await page.locator(".cm-content", { hasText: "written offline" }).waitFor();
+    away = false;
+    await page.context().setOffline(false);
+    await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor({ state: "attached" });
+    assert.deepEqual(await kept(), {});
+  },
+  async "a copy opens for someone else, and nothing in it starts by itself"({ page, write }, browser) {
+    await page.locator(".row-name", { hasText: "script.js" }).click();
+    await write('document.body.textContent = "from a friend";');
+    await page.locator(".share").click();
+    await page.getByText("Make a link to a copy").click();
+    const link = `http://${await page.locator(".link-row input").inputValue()}`;
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await other.goto(link);
+    await other.locator(".empty", { hasText: "Press Run index.html" }).waitFor();
+    await other.waitForFunction(() => document.title.startsWith("Boxes"));
+    assert.equal(await other.locator("iframe.page").count(), 0);
+    await other.locator(".top .run").click();
+    await other.frameLocator("iframe.page").getByText("from a friend").waitFor();
+    await other.locator(".share").click();
+    await other.getByText("Report this project").click();
+    await other.getByText("Something else").click();
+    await other.getByText("Send the report").click();
+    await other.getByText("Thank you").waitFor();
+    // A link that leads nowhere says so.
+    await other.goto(`${site}/r/${"a".repeat(16)}`);
+    await other.locator(".name-field input").fill("Cy");
+    await other.keyboard.press("Enter");
+    await other.getByText("This project isn't here any more").waitFor();
+    await other.getByText("Go to my own projects").click();
+    await other.waitForFunction(() => document.title.startsWith("Boxes"));
+    await context.close();
+  },
   async "nothing sticks out on a phone"({ page, see, start, run, answer }) {
     await page.setViewportSize({ width: 360, height: 640 });
     await start("Python");
@@ -293,8 +436,11 @@ async function visit(browser: Browser): Promise<Visit & { close: () => Promise<v
 }
 
 const only = process.argv[2] && new RegExp(process.argv[2]);
-process.on("exit", () => server?.kill());
-const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+process.on("exit", () => {
+  server?.kill();
+  rmSync(folder, { recursive: true, force: true });
+});
+const browser = await { chromium, firefox, webkit }[browserName].launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 await serve();
 let failed = 0;
 const waiting = Object.entries(tests).filter(([name]) => !only || only.test(name));
@@ -310,6 +456,7 @@ const work = async () => {
     } catch (error) {
       failed++;
       console.log(`✗ ${name}\n${String((error as Error).stack).slice(0, 1500)}`);
+      console.log("The result says:", await one.page.locator(".result").innerText({ timeout: 500 }).catch(() => "nothing"));
       await one.page.screenshot({ path: `/tmp/failed-${failed}.png` }).catch(() => {});
     }
     await one.close();

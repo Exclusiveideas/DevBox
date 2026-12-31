@@ -5,13 +5,14 @@ import { pack, unpack } from "../../project/zip.ts";
 import { LookDialog, Projects } from "./Dialogs.tsx";
 import { Editor, type Jump } from "./Editor.tsx";
 import { FileList } from "./Files.tsx";
-import { BoxIcon, Close, CodeIcon, Down, FilesIcon, Look as LookIcon, Play, Stop } from "./icons.tsx";
+import { Share } from "./Share.tsx";
+import { BoxIcon, Close, CodeIcon, Down, FilesIcon, Look as LookIcon, People as PeopleIcon, Play, Stop } from "./icons.tsx";
 import { readLook, useIt, type Look } from "./look.ts";
 import { Result } from "./Result.tsx";
 import type { Runner } from "./run.ts";
 import type { Workspace } from "./workspace.ts";
 
-type Note = { id: number; text: string; undo?: () => void };
+type Note = { id: number; text: string; undo?: () => void; button?: string };
 type Part = "files" | "code" | "result";
 
 const names = (list: string[]) => (list.length > 3 ? `${list.slice(0, 2).join(", ")} and ${list.length - 2} more` : list.join(", "));
@@ -20,10 +21,12 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
   useSyncExternalStore(work.subscribe, () => work.version);
   useSyncExternalStore(runner.subscribe, () => runner.version);
   const [look, setLook] = useState<Look>(readLook);
-  const [open, setOpen] = useState<"projects" | "look" | null>(null);
+  const [open, setOpen] = useState<"projects" | "look" | "share" | null>(null);
   const [part, setPart] = useState<Part>("code");
   const [jump, setJump] = useState<Jump | null>(null);
   const [note, setNote] = useState<Note | null>(null);
+  /** Whose result we're looking at, or null for our own. */
+  const [watching, setWatching] = useState<string | null>(null);
   const [, setTyped] = useState(0);
   const finder = useRef<HTMLInputElement>(null);
 
@@ -32,16 +35,26 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
   const next = whatRuns(work.files, active, runner.target);
   const running = runner.busy;
 
-  const tell = (text: string, undo?: () => void) => setNote({ id: Date.now(), text, undo });
+  const tell = (text: string, undo?: () => void, button?: string) => setNote({ id: Date.now(), text, undo, button });
   const run = (target: Target | null = next) => {
     if (!target) return tell("There's nothing to run yet. DevBox runs web pages, JavaScript, TypeScript, Python and SQL.");
+    work.trust();
     runner.start(target);
+    setWatching(null);
     setPart("result");
   };
   const show = (path: string, line?: number, column?: number) => {
     work.show(path);
     setPart("code");
     if (line) setJump({ path, line, column, id: Date.now() });
+  };
+  /** Goes to where someone else is. */
+  const follow = (site: string) => {
+    const here = work.live?.doing.get(site);
+    const path = here?.file ? work.pathOf(here.file) : null;
+    if (!path) return;
+    const place = work.live!.room.files.get(path)!.text.whereIs(here!.to) ?? 0;
+    show(path, String(work.files.get(path)).slice(0, place).split("\n").length);
   };
   const change = (value: Look) => {
     setLook(value);
@@ -51,12 +64,27 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
   // Another project opened: what ran belongs to the last one. A page starts by itself, as it's only a picture until then.
   useEffect(() => {
     runner.reset();
+    setWatching(null);
     setPart("code");
-    history.replaceState(null, "", `#${about.id}`);
     const target = whatRuns(work.files, about.active, null);
-    if (target?.kind === "page") runner.start(target, true);
+    if (target?.kind === "page") {
+      if (!about.strange) runner.start(target, true);
+    }
     else if (target) runner.warm(target.kind);
   }, [about.id]);
+
+  useEffect(() => {
+    history.replaceState(null, "", about.room ? `/r/${about.room}` : `/#${about.id}`);
+  }, [about.id, about.room]);
+  useEffect(() => work.onTold(({ text, act, button }) => tell(text, act, button)), []);
+
+  // Someone else ran something, and there's nothing of our own to look at.
+  const results = work.live?.results;
+  const seen = watching && results?.has(watching) ? watching : null;
+  const newest = !runner.target && !seen ? ([...(results?.keys() ?? [])].at(-1) ?? null) : null;
+  useEffect(() => {
+    if (newest) setWatching(newest);
+  }, [newest]);
 
   useEffect(() => {
     document.title = `${about.name} · DevBox`;
@@ -65,11 +93,11 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
   // A page that's showing follows the typing. The Run button follows it too.
   useEffect(() => {
     let timer = 0;
-    const off = work.onText((path) => {
+    const off = work.onText(({ path }) => {
       clearTimeout(timer);
       timer = window.setTimeout(() => {
         setTyped((n) => n + 1);
-        if (runner.state === "live" && runner.target && /^(html?|css|[cm]?[jt]s|[jt]sx|json|svg)$/.test(endingOf(path))) runner.start(runner.target, true);
+        if (runner.state === "live" && runner.target && /^(html?|css|[cm]?[jt]s|[jt]sx|json|svg)$/.test(endingOf(path ?? ""))) runner.start(runner.target, true);
       }, 500);
     });
     void navigator.storage?.persist?.().catch(() => {});
@@ -134,7 +162,7 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
     const left = [...huge, ...work.add(added)];
     const first = [...added.keys()].find((path) => work.files.has(path));
     if (first) work.show(first);
-    if (left.length) tell(`${names(left)} didn't fit. A file can be up to 5 MB.`);
+    if (left.length) tell(`${names(left)} didn't fit. ${work.live ? "When you write together, a picture can be up to 400 KB and a text up to 300,000 letters." : "A file can be up to 5 MB."}`);
     else if (replaced.length) tell(`Replaced ${names(replaced.map(([path]) => path))}.`, () => work.add(new Map(replaced)));
   };
   const uploadNow = useRef(upload);
@@ -179,6 +207,8 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
         <button className="plain" onClick={download}>Download</button>
         <button className="quiet" onClick={() => setOpen("look")} title="Look and keys"><LookIcon /><span className="unseen">Look and keys</span></button>
         <SaveState work={work} />
+        {work.live && <Faces work={work} onFollow={follow} />}
+        <button className="plain share" onClick={() => setOpen("share")}><PeopleIcon /><span>Share</span>{work.live && work.live.people.length > 1 && <b aria-label="people here">{work.live.people.length}</b>}</button>
         <button className={`run${running ? " stop" : ""}`} onClick={() => (running ? runner.stop() : run())} disabled={!running && !next}>
           {running ? <Stop /> : <Play />}<span>{label}</span>
         </button>
@@ -191,11 +221,11 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
       <main className="code">
         <Tabs tabs={about.tabs} active={active} onShow={(path) => work.show(path)} onClose={(path) => work.close(path)} />
         {typeof content === "string" ? (
-          <Editor key={about.id} work={work} project={about.id} path={active!} wrap={look.wrap} jump={jump} onRun={() => run()} onSearch={search} />
-        ) : content ? <Picture path={active!} content={content} /> : <p className="empty middle">Choose a file on the left to open it.</p>}
+          <Editor key={`${about.id} ${work.era}`} work={work} project={about.id} path={active!} wrap={look.wrap} jump={jump} onRun={() => run()} onSearch={search} />
+        ) : content ? <Picture path={active!} content={content} /> : <p className="empty middle">{work.live && !work.live.loaded ? "Getting the project" : "Choose a file on the left to open it."}</p>}
       </main>
       <Divider label="Width of the result" value={look.result} from={20} to={70} onValue={(result) => change({ ...look, result })} measure={(x) => ((innerWidth - x) / innerWidth) * 100} flip />
-      <Result runner={runner} files={work.files} next={next} onRun={() => run()} onJump={show} />
+      <Result live={work.live} colours={work.colours} watching={seen} onWatch={setWatching} runner={runner} files={work.files} next={next} onRun={() => run()} onJump={show} />
       <nav className="parts" aria-label="Parts of the screen">
         {([["files", "Files", FilesIcon], ["code", "Code", CodeIcon], ["result", "Result", BoxIcon]] as const).map(([id, name, Icon]) => (
           <button key={id} aria-current={part === id || undefined} onClick={() => setPart(id)}><Icon />{name}{id === "result" && runner.state !== "idle" && <i aria-label="running" />}</button>
@@ -204,11 +234,12 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
       {note && (
         <div className="note" role="status" key={note.id}>
           <span>{note.text}</span>
-          {note.undo && <button onClick={() => (note.undo!(), setNote(null))}>Undo</button>}
+          {note.undo && <button onClick={() => (note.undo!(), setNote(null))}>{note.button ?? "Undo"}</button>}
           <button className="quiet" onClick={() => setNote(null)} aria-label="Close this message"><Close /></button>
         </div>
       )}
       {open === "projects" && <Projects work={work} onDownload={download} onClose={() => setOpen(null)} onZip={(file) => void openZip(file)} onOpen={(act) => (setOpen(null), act())} />}
+      {open === "share" && <Share work={work} onFollow={follow} onClose={() => setOpen(null)} />}
       {open === "look" && <LookDialog look={look} onLook={change} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -231,7 +262,30 @@ function ProjectName({ name, onName }: { name: string; onName: (name: string) =>
 function SaveState({ work }: { work: Workspace }) {
   const { problem, saved } = work.keep;
   if (problem) return <span className="saved bad" role="alert">{problem}. Download your project now.</span>;
+  const { live } = work;
+  if (live?.status === "offline") return <span className="saved off" role="status">Offline. What you change is sent when you're back</span>;
+  if (live?.status === "full") return <span className="saved off" role="status">8 people are here already. What you change is sent when one leaves</span>;
+  if (live?.status === "online") return <span className={`saved${live.waiting ? " busy" : ""}`}>{live.waiting ? "Sending" : "Everyone has this version"}</span>;
   return <span className={`saved${saved ? "" : " busy"}`}>{saved ? "Saved in this browser" : "Saving"}</span>;
+}
+
+/** Everyone else who is here. Press one to go where they are. */
+function Faces({ work, onFollow }: { work: Workspace; onFollow: (site: string) => void }) {
+  const { room, people, site: mine, doing } = work.live!;
+  const others = people.filter((site) => site !== mine);
+  if (!others.length) return null;
+  return (
+    <div className="faces" role="group" aria-label="People here">
+      {others.map((site) => {
+        const name = room.nameOf(site);
+        const path = work.pathOf(doing.get(site)?.file ?? "");
+        return (
+          <button key={site} style={{ background: work.colours.for(site, people) }} title={path ? `${name} is in ${path}. Go there` : name} aria-label={path ? `${name} is in ${path}. Go there` : name} disabled={!path}
+            onClick={() => onFollow(site)}>{[...name][0]!.toUpperCase()}</button>
+        );
+      })}
+    </div>
+  );
 }
 
 function Tabs({ tabs, active, onShow, onClose }: { tabs: string[]; active: string | null; onShow: (path: string) => void; onClose: (path: string) => void }) {

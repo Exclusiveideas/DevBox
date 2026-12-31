@@ -55,8 +55,8 @@ a:hover, .link:hover { text-decoration-thickness: 2px; }
 .parts { display: none; }
 
 @media (max-width: 1000px) {
-  .top .plain:not(.switch) { display: none; }
-  .saved:not(.bad) { font-size: 0; }
+  .top .plain:not(.switch, .share) { display: none; }
+  .saved:not(.bad, .off) { font-size: 0; }
 }
 @media (max-width: 760px) {
   .app { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
@@ -67,7 +67,9 @@ a:hover, .link:hover { text-decoration-thickness: 2px; }
   .switch { display: none; }
   .project-name { flex: 1 1 0; max-width: none; field-sizing: fixed; width: 0; height: 44px; }
   .saved { display: none; }
-  .saved.bad { display: block; position: absolute; top: 56px; inset-inline: 0; background: var(--ground); z-index: 3; padding: 8px 12px; }
+  .share { width: 44px; min-height: 44px; padding: 0 !important; justify-content: center; background: none !important; gap: 3px; }
+  .share span { display: none; }
+  .saved.bad, .saved.off { display: block; position: absolute; top: 56px; inset-inline: 0; background: var(--ground); z-index: 3; padding: 8px 12px; }
   .top .quiet { width: 44px; height: 44px; }
   .run { min-height: 44px; max-width: 46vw; }
   .divider { display: none; }

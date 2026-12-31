@@ -1,9 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Files } from "../../project/files.ts";
+import type { Entry } from "../../project/say.ts";
 import type { Target } from "../../project/what-runs.ts";
-import type { Entry, Runner } from "./run.ts";
+import type { Result as Shown } from "../../room/message.ts";
+import type { LiveRoom } from "./live.ts";
+import type { Runner } from "./run.ts";
+import type { Colours } from "./who.ts";
 
-type Props = { runner: Runner; files: Files; next: Target | null; onRun: () => void; onJump: (path: string, line: number, column?: number) => void };
+type Props = { live: LiveRoom | null; colours: Colours; watching: string | null; onWatch: (site: string | null) => void } & Mine;
+type Mine = { runner: Runner; files: Files; next: Target | null; onRun: () => void; onJump: (path: string, line: number, column?: number) => void };
 
 const label = (runner: Runner) => {
   switch (runner.state) {
@@ -14,34 +19,56 @@ const label = (runner: Runner) => {
     case "idle": break;
   }
   if (!runner.target) return "";
-  if (runner.took === null) return "Stopped";
-  const time = runner.took < 1000 ? `${Math.max(1, Math.round(runner.took))} ms` : `${(runner.took / 1000).toFixed(1)} seconds`;
-  return runner.ok ? `Finished in ${time}` : `Stopped at an error after ${time}`;
+  return runner.took === null ? "Stopped" : ending(runner.ok, runner.took);
 };
+const ending = (ok: boolean, took: number) => {
+  const time = took < 1000 ? `${Math.max(1, Math.round(took))} ms` : `${(took / 1000).toFixed(1)} seconds`;
+  return ok ? `Finished in ${time}` : `Stopped at an error after ${time}`;
+};
+const theirs = ({ kind, state, ok, took }: Shown, name: string) =>
+  kind === "page" ? "" : state === "running" ? "Running" : state === "asking" ? `Waiting for ${name} to type` : state === "stopped" ? "Stopped" : ending(ok, took);
 
 /** The box from the logo. It's grey while nothing happens, and red while your code runs in it. */
-export function Result({ runner, files, next, onRun, onJump }: Props) {
-  const on = runner.state !== "idle";
+export function Result({ live, colours, watching, onWatch, ...mine }: Props) {
+  const { runner, files, next, onRun, onJump } = mine;
+  const other = watching ? live!.results.get(watching)! : null;
+  const name = watching ? live!.room.nameOf(watching) : "";
+  const on = other ? other.state === "running" || other.state === "asking" : runner.state !== "idle";
   return (
     <section className={`result${on ? " on" : ""}`} aria-label="Result">
       <div className="result-name">
-        <b>{runner.target?.path ?? "Result"}</b>
-        <span role="status">{label(runner)}</span>
+        <b>{other ? other.path : (runner.target?.path ?? "Result")}</b>
+        <span role="status">{other ? theirs(other, name) : label(runner)}</span>
       </div>
-      {runner.page && <PageFrame key={runner.page.id} runner={runner} html={runner.page.html} />}
-      {(!runner.page || runner.entries.length > 0) && <Console runner={runner} files={files} next={next} onRun={onRun} onJump={onJump} />}
+      {live && live.results.size > 0 && (
+        <div className="whose" role="group" aria-label="Whose result">
+          <button aria-pressed={!watching} onClick={() => onWatch(null)}>Mine</button>
+          {[...live.results].map(([site, { path }]) => (
+            <button key={site} aria-pressed={site === watching} onClick={() => onWatch(site)}><i style={{ background: colours.for(site, live.people) }} />{live.room.nameOf(site)}<small>{path}</small></button>
+          ))}
+        </div>
+      )}
+      {other && (
+        <Lines entries={other.entries} files={files} onJump={onJump}>
+          {other.kind === "page" ? <p className="empty">{name} has {other.path} open. A page runs on each person's own device. {next?.kind === "page" && <button className="link" onClick={onRun}>Run {next.path} here</button>}</p>
+            : other.state === "ended" && !other.entries.length ? <p className="empty">It finished without printing anything.</p> : null}
+        </Lines>
+      )}
+      {/* A page goes on running while you look at someone else's result. */}
+      {runner.page && <PageFrame key={runner.page.id} runner={runner} html={runner.page.html} hidden={!!other} />}
+      {!other && (!runner.page || runner.entries.length > 0) && <Console {...mine} />}
     </section>
   );
 }
 
-function PageFrame({ runner, html }: { runner: Runner; html: string }) {
+function PageFrame({ runner, html, hidden }: { runner: Runner; html: string; hidden: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const sent = useRef(false);
   useLayoutEffect(() => {
     runner.pageWindow = () => frame.current?.contentWindow ?? null;
   }, []);
   return (
-    <iframe ref={frame} className="page" title="Your page" src="/page.html" sandbox="allow-scripts allow-modals allow-forms allow-popups allow-pointer-lock allow-downloads"
+    <iframe ref={frame} className="page" hidden={hidden} title="Your page" src="/page.html" sandbox="allow-scripts allow-modals allow-forms allow-popups allow-pointer-lock allow-downloads"
       allow="fullscreen; autoplay" onLoad={() => {
         if (!sent.current) frame.current!.contentWindow!.postMessage(html, "*");
         sent.current = true;
@@ -49,25 +76,31 @@ function PageFrame({ runner, html }: { runner: Runner; html: string }) {
   );
 }
 
-function Console({ runner, files, next, onRun, onJump }: Props) {
+/** What was printed. It follows the newest line, until someone scrolls up to read. */
+function Lines({ entries, files, onJump, children }: { entries: Entry[]; files: Files; onJump: Mine["onJump"]; children?: ReactNode }) {
   const place = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   useLayoutEffect(() => {
     if (stuck.current) place.current!.scrollTop = place.current!.scrollHeight;
   });
-  const { entries, state } = runner;
   return (
     <div className="console" ref={place} tabIndex={0} role="log" aria-label="What the program printed"
       onScroll={({ currentTarget: at }) => (stuck.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40)}>
+      {entries.map((entry) => <Line key={entry.id} entry={entry} files={files} onJump={onJump} />)}
+      {children}
+    </div>
+  );
+}
+
+function Console({ runner, files, next, onRun, onJump }: Mine) {
+  const { entries, state } = runner;
+  return (
+    <Lines entries={entries} files={files} onJump={onJump}>
       {!runner.target && (next ? <p className="empty">Press <button className="link" onClick={onRun}>Run {next.path}</button> to see what it does.</p>
         : <p className="empty">There's nothing to run yet. DevBox runs web pages, JavaScript, TypeScript, Python and SQL.</p>)}
-      {entries.map((entry) => <Line key={entry.id} entry={entry} files={files} onJump={onJump} />)}
       {runner.target && state === "idle" && !entries.length && <p className="empty">It finished without printing anything.</p>}
-      {state === "asking" && <Answer onSend={(line) => {
-        stuck.current = true;
-        runner.answer(line);
-      }} />}
-    </div>
+      {state === "asking" && <Answer onSend={(line) => runner.answer(line)} />}
+    </Lines>
   );
 }
 
@@ -83,7 +116,7 @@ function Answer({ onSend }: { onSend: (line: string) => void }) {
   );
 }
 
-function Line({ entry, files, onJump }: { entry: Entry; files: Files; onJump: Props["onJump"] }) {
+function Line({ entry, files, onJump }: { entry: Entry; files: Files; onJump: Mine["onJump"] }) {
   if (entry.kind === "table")
     return (
       <div className="table">
@@ -98,7 +131,7 @@ function Line({ entry, files, onJump }: { entry: Entry; files: Files; onJump: Pr
 }
 
 /** Makes "main.py", line 3 and main.js:3:5 into links to that line. */
-function links(text: string, files: Files, onJump: Props["onJump"]) {
+function links(text: string, files: Files, onJump: Mine["onJump"]) {
   const parts: React.ReactNode[] = [];
   let from = 0;
   for (const found of text.matchAll(/(?:File "([^"\n]+)", line (\d+)|([^\s"'()@:]+(?: [^\s"'()@:]+)*):(\d+)(?::(\d+))?)/g)) {

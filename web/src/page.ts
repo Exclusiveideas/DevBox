@@ -18,6 +18,8 @@ function dataUrl(content: string | Uint8Array, type: string): string {
   for (let at = 0; at < bytes.length; at += 30_000) text += String.fromCharCode(...bytes.subarray(at, at + 30_000));
   return `data:${type};base64,${btoa(text)}`;
 }
+/** A script that says which file it is. Safari goes by the address, and not by a sourceURL. */
+const scriptUrl = (at: string, code: string) => dataUrl(`${code}\n//# sourceURL=${encodeURI(at)}`, `text/javascript;file=${encodeURIComponent(at)}`);
 
 const typeOf = (path: string) => types[endingOf(path)] ?? "application/octet-stream";
 const isScript = (path: string) => /^([cm]?[jt]s|[jt]sx)$/.test(endingOf(path));
@@ -85,7 +87,7 @@ export function buildPage(files: Files, path: string, kept: Record<string, strin
     const text = files.get(at)!;
     if (at.endsWith(".json")) modules[name] = dataUrl(`export default ${String(text)}`, "text/javascript");
     else if (at.endsWith(".css")) modules[name] = dataUrl(`const style = document.createElement("style"); style.textContent = ${JSON.stringify(styles(at, String(text)))}; document.head.append(style);`, "text/javascript");
-    else modules[name] = dataUrl(`${script(at, String(text), true)}\n//# sourceURL=${encodeURI(at)}`, "text/javascript");
+    else modules[name] = scriptUrl(at, script(at, String(text), true));
   };
 
   const attribute = (tag: string, name: string) => new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
@@ -108,16 +110,16 @@ export function buildPage(files: Files, path: string, kept: Record<string, strin
         if (src) {
           const found = findModule(files, resolve(path, src[2] ?? src[3] ?? src[4] ?? "") ?? "");
           if (!found || !isScript(found)) return all;
-          const code = `${script(found, String(files.get(found)), isModule)}\n//# sourceURL=${encodeURI(found)}`;
+          const code = script(found, String(files.get(found)), isModule);
           const plain = isModule || !/babel|typescript|jsx/i.test(kind) ? open : swap(open, "type", () => "text/javascript");
-          return swap(plain, "src", () => dataUrl(code, "text/javascript")) + text + close;
+          return swap(plain, "src", () => scriptUrl(found, code)) + text + close;
         }
         if (!text.trim()) return all;
         const before = html.slice(0, at + open.length).split("\n").length - 1;
         // As a file of its own, with the lines above it, it has the right line numbers in every browser.
-        const code = `${script(path, "\n".repeat(before) + text, isModule)}\n//# sourceURL=${encodeURI(path)}`;
+        const code = script(path, "\n".repeat(before) + text, isModule);
         const bare = isModule ? open : swap(open, "type", () => "text/javascript");
-        return bare.replace(/>$/, () => ` src="${dataUrl(code, "text/javascript")}">`) + "\n".repeat(text.split("\n").length - 1) + close;
+        return bare.replace(/>$/, () => ` src="${scriptUrl(path, code)}">`) + "\n".repeat(text.split("\n").length - 1) + close;
       }
       if (styleOpen) return styleOpen + styles(path, css) + styleClose;
       if (/^<link/i.test(all))
@@ -190,15 +192,17 @@ function inPage(
       else print("out")(data);
     },
   });
+  // Where Safari gives a script's whole address, its file's name is enough.
+  const named = (text: string) => text.replace(/data:text\/javascript;file=([^;,]*);base64,[\w+/=]*/g, (_all, name: string) => encodeURI(decodeURIComponent(name)));
   const tidy = (text: string) =>
-    text.split("\n").filter((one) => !/data:text|\/page\.html/.test(one) || !/^\s*(at |[^ ]*@)/.test(one)).join("\n");
+    named(text).split("\n").filter((one) => !/data:text|\/page\.html/.test(one) || !/^\s*(at |[^ ]*@)/.test(one)).join("\n");
   addEventListener("error", (event) => {
     if (event instanceof ErrorEvent) {
       // The place of an error is where the visitor's own code was, which may be further down the list of calls.
       const place = event.filename.startsWith("data:")
-        ? /([^\s(@,;]+):(\d+):\d+\)?$/m.exec(String(event.error?.stack ?? "").split("\n").filter((one) => !one.includes("data:text") && !one.includes("/page.html")).join("\n"))
+        ? /([^\s(@,;]+):(\d+):\d+\)?$/m.exec(named(String(event.error?.stack ?? "")).split("\n").filter((one) => !one.includes("data:text") && !one.includes("/page.html")).join("\n"))
         : null;
-      const at = place?.[1] ?? (/\/page\.html|^about:|^$/.test(event.filename) ? about.path : event.filename);
+      const at = place?.[1] ?? (/\/page\.html|^about:|^$/.test(event.filename) ? about.path : named(event.filename));
       const lineNumber = place?.[2] ?? event.lineno;
       const text = event.error instanceof Error ? `${event.error.name}: ${event.error.message}` : event.error ? show(event.error) : event.message;
       post({ kind: "err", text: `${lineNumber ? `${decodeURI(at)}:${lineNumber}\n` : ""}${text}\n` });
@@ -208,7 +212,7 @@ function inPage(
     const link = what?.getAttribute?.("src") ?? what?.getAttribute?.("href");
     if (link && !link.startsWith("data:")) post({ kind: "warn", text: `${about.path} asks for "${link}", which couldn't be loaded.\n` });
   }, true);
-  addEventListener("unhandledrejection", (event) => post({ kind: "err", text: `${event.reason instanceof Error ? tidy(event.reason.stack ?? String(event.reason)) : show(event.reason)}\n` }));
+  addEventListener("unhandledrejection", (event) => post({ kind: "err", text: `${tidy(show(event.reason))}\n` }));
 
   // A sandboxed page has no storage, so DevBox keeps it for as long as the project is open.
   const storage = (kept: Record<string, string>, save: boolean): Storage => {

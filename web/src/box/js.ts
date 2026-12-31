@@ -12,12 +12,20 @@ type Module = { exports: unknown };
 
 export async function runJs({ path, files, input }: Start): Promise<boolean> {
   const { line, table, show } = makeShow();
-  const print = (kind: "out" | "err" | "warn") => (...values: unknown[]) => say({ kind, text: tidy(line(values)) + "\n" });
+  const print = (kind: "out" | "err" | "warn") => (...values: unknown[]) => say({ kind, text: told(line(values)) + "\n" });
   const counts = new Map<string, number>();
   const clocks = new Map<string, number>();
+  // Safari doesn't say where a mistake is in code that has a name but no address. There, each file gets an address.
+  const addresses = new Map<string, string>();
+  // eslint-disable-next-line no-eval
+  const names = String((0, eval)(`(() => new Error("").stack)\n//# sourceURL=${mark}try`)()).includes(mark);
+  const told = (text: string) => {
+    for (const [address, at] of addresses) text = text.replaceAll(address, mark + encodeURI(at));
+    return tidy(text);
+  };
   const report = (error: unknown) => {
     if (error instanceof Mistake) say({ kind: "err", text: `${error.path}:${error.line}\nSyntaxError: ${error.message}\n` });
-    else say({ kind: "err", text: tidy(error instanceof Error ? show(error) : `Uncaught ${show(error)}`) + hint(error) + "\n" });
+    else say({ kind: "err", text: told(error instanceof Error ? show(error) : `Uncaught ${show(error)}`) + hint(error) + "\n" });
   };
 
   // How the program knows it's done: its own code has finished, and no timer or request is left.
@@ -152,9 +160,18 @@ export async function runJs({ path, files, input }: Start): Promise<boolean> {
       return load(found);
     };
     // The code starts on the first line and has its own name, so line numbers in errors are right.
-    const wrap = (at: string, wait: boolean) =>
+    type Wrapped = (...args: unknown[]) => unknown;
+    const wrap = (at: string, wait: boolean): Wrapped => {
+      const code = `(${wait ? "async " : ""}function(module,exports,require){${compiled.get(at)}\n})`;
       // eslint-disable-next-line no-eval -- running the visitor's code is what this worker is for
-      (0, eval)(`(${wait ? "async " : ""}function(module,exports,require){${compiled.get(at)}\n})\n//# sourceURL=${mark}${encodeURI(at)}`) as (...args: unknown[]) => unknown;
+      if (names) return (0, eval)(`${code}\n//# sourceURL=${mark}${encodeURI(at)}`) as Wrapped;
+      const address = URL.createObjectURL(new Blob([`self.wrapped=${code}`], { type: "text/javascript" }));
+      addresses.set(address, at);
+      (self as unknown as { importScripts: (address: string) => void }).importScripts(address);
+      const { wrapped } = self as unknown as { wrapped: Wrapped };
+      delete (self as { wrapped?: Wrapped }).wrapped;
+      return wrapped;
+    };
     const main: Module = { exports: {} };
     modules.set(path, main);
     await wrap(path, true)(main, main.exports, requireFrom(path));
@@ -169,7 +186,7 @@ export async function runJs({ path, files, input }: Start): Promise<boolean> {
 export function tidy(text: string): string {
   return text
     .split("\n")
-    .filter((line) => !/^\s+at .*(blob:|\/assets\/|node:|<anonymous>\)?$)/.test(line) && !/^[^\n]*@(blob:|https?:\/\/[^ ]*\/assets\/)/.test(line))
+    .filter((line) => !/^\s+at .*(blob:|\/assets\/|node:|\[native code\]|<anonymous>\)?$)/.test(line) && !/^[^\n]*@(blob:|https?:\/\/[^ ]*\/assets\/)/.test(line))
     .map((line) => line.replaceAll(mark, "").replace(/^(\s+at )(?:async )?eval \(([^)]+)\)$/, "$1$2"))
     .join("\n");
 }

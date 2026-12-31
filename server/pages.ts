@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { extname, join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -43,13 +43,14 @@ export function pages(folder: string): RequestListener {
       });
     }
   };
-  read("/");
+  // Tests of the rooms run before the pages are built.
+  if (existsSync(folder)) read("/");
 
   return (req, res) => {
     const path = (req.url ?? "/").split("?")[0]!;
     if (path === "/healthz") return void res.end("ok");
     if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405, everywhere).end();
-    const file = files.get(path === "/" ? "/index.html" : path);
+    const file = files.get(path === "/" || path === "/reports" || /^\/[rc]\/[a-z0-9]{16}$/.test(path) ? "/index.html" : path);
     if (!file) return void res.writeHead(404, { "Content-Type": "text/plain", ...everywhere }).end("There's nothing at this address.\n");
     const takes = String(req.headers["accept-encoding"]);
     const how = file.brotli && /\bbr\b/.test(takes) ? "br" : file.gzip && /\bgzip\b/.test(takes) ? "gzip" : null;
