@@ -79,7 +79,7 @@ export class Workspace {
     this.listener = listener;
     for (const one of this.told.splice(0)) listener(one);
   }
-  private say(told: Told) {
+  say(told: Told) {
     if (this.listener) this.listener(told);
     else this.told.push(told);
   }

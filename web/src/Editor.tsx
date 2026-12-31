@@ -47,7 +47,7 @@ export type Hand = { text: () => string; edit: (edits: Edit[]) => void; undo: ()
 
 type Props = {
   wrong: Wrong | null; hand: RefObject<Hand | null>; onTidy: () => void;
-  work: Workspace; project: string; path: string; wrap: boolean; jump: Jump | null;
+  work: Workspace; project: string; path: string; wrap: boolean; /** Doesn't take the keyboard, as other things are on the page too. */ quiet?: boolean; jump: Jump | null;
   onRun: () => void; onSearch: () => void;
 };
 
@@ -55,7 +55,7 @@ type Props = {
  * Each file has its own text, cursor and undo history. The file's key is part of that state,
  * so whatever is typed always goes to the file it was typed in, however fast people switch.
  */
-export function Editor({ work, project, path, wrap, jump, wrong, hand, onRun, onSearch, onTidy }: Props) {
+export function Editor({ work, project, path, wrap, quiet, jump, wrong, hand, onRun, onSearch, onTidy }: Props) {
   const place = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   const states = useRef(new Map<string, { state: EditorState; top: number }>());
@@ -177,7 +177,7 @@ export function Editor({ work, project, path, wrap, jump, wrong, hand, onRun, on
     editor.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
     editor.scrollDOM.scrollTop = fresh?.top ?? 0;
     if (!fresh) colour(path);
-    if (matchMedia("(hover: hover)").matches) editor.focus();
+    if (!quiet && matchMedia("(hover: hover)").matches) editor.focus();
     draw();
     point();
     return () => void states.current.set(key, { state: editor.state, top: editor.scrollDOM.scrollTop });

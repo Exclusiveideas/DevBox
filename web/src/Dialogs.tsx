@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { examples } from "../../project/examples.ts";
+import { placeOf, type Place } from "../../project/github.ts";
 import { templates, type Template } from "../../project/templates.ts";
-import { Clock, Close, Copy, Download, Trash, Upload } from "./icons.tsx";
+import { Branch, Clock, Close, Copy, Download, Trash, Upload } from "./icons.tsx";
 import { themes, type Look } from "./look.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -26,8 +27,10 @@ function ago(time: number): string {
   return `Opened ${new Date(time).toLocaleDateString("en", { day: "numeric", month: "long", ...(days > 300 ? { year: "numeric" } : {}) })}`;
 }
 
-export function Projects({ work, onOpen, onZip, onDownload, onVersions, onClose }: { work: Workspace; onVersions: () => void; onDownload: () => void; onOpen: (act: () => void) => void; onZip: (file: File) => void; onClose: () => void }) {
+export function Projects({ work, onOpen, onZip, onGitHub, onDownload, onVersions, onClose }: { work: Workspace; onVersions: () => void; onGitHub: (place: Place) => void; onDownload: () => void; onOpen: (act: () => void) => void; onZip: (file: File) => void; onClose: () => void }) {
   const [sure, setSure] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const place = link === null ? null : placeOf(link);
   const picker = useRef<HTMLInputElement>(null);
   const list = (some: Template[]) => (
     <div className="templates">
@@ -44,10 +47,19 @@ export function Projects({ work, onOpen, onZip, onDownload, onVersions, onClose 
       {list(templates)}
       <div className="zips">
         <button className="plain" onClick={() => picker.current!.click()}><Upload />Open a zip file</button>
+        <button className="plain" aria-expanded={link !== null} onClick={() => setLink(link === null ? "" : null)}><Branch />Open from GitHub</button>
         <button className="plain" onClick={onDownload}><Download />Download this project</button>
         <button className="plain" onClick={() => onOpen(() => work.duplicate())}><Copy />Copy this project</button>
         <button className="plain" onClick={onVersions}><Clock />Earlier versions</button>
       </div>
+      {link !== null && (
+        <form className="way-go" onSubmit={(event) => (event.preventDefault(), place && onOpen(() => onGitHub(place)))}>
+          <label className="name-field from"><span>A public project, or one folder of it</span>
+            <input autoFocus value={link} placeholder="github.com/owner/project" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(event) => setLink(event.target.value)} />
+          </label>
+          <button className="run" disabled={!place}>Open</button>
+        </form>
+      )}
       <input ref={picker} type="file" accept=".zip,application/zip" hidden onChange={(event) => event.target.files![0] && onZip(event.target.files![0])} />
       <h3>Your projects</h3>
       <ul className="projects">

@@ -14,6 +14,10 @@ Files are kept in your browser, in IndexedDB. Each letter goes to the file it wa
 in, never to "the open file", so switching files quickly can't mix them up. Two tabs with
 the same project stay in step.
 
+A public project on GitHub opens by its link, or by changing `github.com` to
+`devbox.muftau.dev/g` in its address. A link to one folder opens only that folder. Your browser
+gets the files straight from GitHub.
+
 Clearing the browser's data clears your projects, so download the ones you care about.
 A project comes in and goes out as a zip file.
 
@@ -76,6 +80,13 @@ that's how the project stays the same for everyone. A replay applies them again,
 
 A project that someone else made never starts by itself. Everyone can report one, and I
 look at the reports at `/reports`.
+
+### Inside another page
+
+**Share**, then **Make a link to a copy**, also gives you a piece of HTML for a blog post or a
+lesson. Readers can change the code and run it there, and nothing they do is kept. Only this
+small DevBox can be inside another page. The full one refuses, so no page can put it under
+something else and trick you into pressing it.
 
 ### Your code
 

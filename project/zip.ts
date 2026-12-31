@@ -7,6 +7,9 @@ export function pack(files: Files): Uint8Array<ArrayBuffer> {
 
 export type Unpacked = { files: Map<string, Content>; left: string[] };
 
+/** Folders that tools fill, which a project doesn't need. */
+export const skipped = (path: string) => /(^|\/)(node_modules|\.git|__MACOSX|\.DS_Store|__pycache__|\.venv)(\/|$)/.test(path);
+
 /** Leaves out what a project doesn't need, and says what it left out because of a limit. */
 export function unpack(bytes: Uint8Array): Unpacked {
   let count = 0;
@@ -14,7 +17,7 @@ export function unpack(bytes: Uint8Array): Unpacked {
   const left: string[] = [];
   const found = unzipSync(bytes, {
     filter: ({ name, originalSize }) => {
-      if (name.endsWith("/") || /(^|\/)(node_modules|\.git|__MACOSX|\.DS_Store|__pycache__|\.venv)(\/|$)/.test(name)) return false;
+      if (name.endsWith("/") || skipped(name)) return false;
       if (originalSize > limits.file || count >= limits.files || total + originalSize > limits.project) {
         left.push(name);
         return false;
@@ -28,9 +31,9 @@ export function unpack(bytes: Uint8Array): Unpacked {
 }
 
 /** Puts files in a project. One folder around everything is taken off, as zip files from GitHub have one. */
-export function gather(entries: [string, Uint8Array][], left: string[]): Map<string, Content> {
+export function gather(entries: [string, Uint8Array][], left: string[], unwrap = true): Map<string, Content> {
   const first = entries[0]?.[0].split("/")[0] + "/";
-  const wrapped = entries.length > 0 && entries.every(([path]) => path.startsWith(first));
+  const wrapped = unwrap && entries.length > 0 && entries.every(([path]) => path.startsWith(first));
   const files = new Map<string, Content>();
   for (const [name, bytes] of entries) {
     const path = wrapped ? name.slice(first.length) : name;

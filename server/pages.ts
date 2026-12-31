@@ -10,15 +10,18 @@ const types: Record<string, string> = {
 };
 
 const everywhere = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
+/** Only a small, embedded DevBox can be inside another page. It has none of the visitor's projects in it. */
+const embedded = /^\/e\/[a-z0-9]{16}$/;
 const app = {
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net/pyodide/; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net/pyodide/ https://api.github.com https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 // Programs run in these two pages. The sandbox takes their address away, even when someone
-// opens one by itself, so a program can never read what DevBox saved in the browser.
+// opens one by itself, so a program can never read what DevBox saved in the browser. They may
+// be inside other pages, because an embedded DevBox is.
 const boxes: Record<string, object> = {
-  "/box.html": { "Content-Security-Policy": "sandbox allow-scripts; frame-ancestors 'self'" },
-  "/page.html": { "Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms allow-popups allow-pointer-lock allow-downloads; frame-ancestors 'self'" },
+  "/box.html": { "Content-Security-Policy": "sandbox allow-scripts" },
+  "/page.html": { "Content-Security-Policy": "sandbox allow-scripts allow-modals allow-forms allow-popups allow-pointer-lock allow-downloads" },
 };
 
 type File = { type: string; body: Buffer; gzip: Buffer | null; brotli: Buffer | null };
@@ -50,7 +53,7 @@ export function pages(folder: string): RequestListener {
     const path = (req.url ?? "/").split("?")[0]!;
     if (path === "/healthz") return void res.end("ok");
     if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405, everywhere).end();
-    const file = files.get(path === "/" || path === "/reports" || path === "/how" || /^\/[rcw]\/[a-z0-9]{16}$/.test(path) ? "/index.html" : path);
+    const file = files.get(path === "/" || path === "/reports" || path === "/how" || embedded.test(path) || /^\/g\/[^/]+\/[^/]+(\/tree\/.+)?$/.test(path) || /^\/[rcw]\/[a-z0-9]{16}$/.test(path) ? "/index.html" : path);
     if (!file) return void res.writeHead(404, { "Content-Type": "text/plain", ...everywhere }).end("There's nothing at this address.\n");
     const takes = String(req.headers["accept-encoding"]);
     const how = file.brotli && /\bbr\b/.test(takes) ? "br" : file.gzip && /\bgzip\b/.test(takes) ? "gzip" : null;
@@ -64,7 +67,7 @@ export function pages(folder: string): RequestListener {
       // A sandboxed page counts as another site, so its scripts need this to load.
       ...(/^\/(assets|python)\//.test(path) ? { "Access-Control-Allow-Origin": "*" } : {}),
       ...everywhere,
-      ...(boxes[path] ?? app),
+      ...(boxes[path] ?? (embedded.test(path) ? { "Content-Security-Policy": app["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors *") } : app)),
     });
     res.end(req.method === "HEAD" ? undefined : body);
   };

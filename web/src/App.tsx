@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as Key, type PointerEvent as Pointer } from "react";
 import { endingOf, folderOf, nameOf, read, sizeOf, type Content } from "../../project/files.ts";
+import type { Place } from "../../project/github.ts";
 import { whatRuns, type Target } from "../../project/what-runs.ts";
 import { pack, unpack } from "../../project/zip.ts";
 import { LookDialog, Projects } from "./Dialogs.tsx";
 import { Editor, type Hand, type Jump } from "./Editor.tsx";
 import { FileList } from "./Files.tsx";
 import { Share } from "./Share.tsx";
+import { fromGitHub, NotOpened } from "./github.ts";
 import { BoxIcon, Close, CodeIcon, Down, FilesIcon, Look as LookIcon, People as PeopleIcon, Play, Stop } from "./icons.tsx";
 import { readLook, useIt, type Look } from "./look.ts";
 import { Result } from "./Result.tsx";
@@ -17,7 +19,7 @@ import type { Workspace } from "./workspace.ts";
 /** The same names as in tidy.ts, which only loads when it's needed. */
 const tidies = /\.([cm]?[jt]s|[jt]sx|json|html?|css|md|py|sql)$/i;
 
-type Note = { id: number; text: string; undo?: () => void; button?: string };
+type Note = { id: number; text: string; undo?: () => void; button?: string; stay?: boolean };
 type Part = "files" | "code" | "result";
 
 const names = (list: string[]) => (list.length > 3 ? `${list.slice(0, 2).join(", ")} and ${list.length - 2} more` : list.join(", "));
@@ -145,7 +147,7 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
   }, []);
 
   useEffect(() => {
-    if (!note) return;
+    if (!note || note.stay) return;
     const timer = setTimeout(() => setNote(null), note.undo ? 9000 : 6000);
     return () => clearTimeout(timer);
   }, [note]);
@@ -185,6 +187,18 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
       if (left.length) tell(`Left out ${names(left)}, which didn't fit.`);
     } catch {
       tell(`${file.name} isn't a zip file that DevBox can read.`);
+    }
+  };
+  const openGitHub = async (place: Place) => {
+    const { id } = work.about!;
+    try {
+      const { files, left, name } = await fromGitHub(place, (done, of) => setNote({ id: 1, text: `Getting ${place.name} from GitHub, ${done} of ${of} files`, stay: true }));
+      // Whoever opened something else in the meantime isn't taken away from it.
+      if (work.about?.id !== id) return tell(`${place.name} is here, but you've opened another project since. Open it again to see it.`);
+      work.create(name, files, { strange: true });
+      tell(left.length ? `Left out ${names(left)}, which didn't fit.` : `Opened ${name} from GitHub.`);
+    } catch (error) {
+      tell(error instanceof NotOpened ? error.message : "DevBox couldn't open that project.");
     }
   };
   const upload = async (chosen: File[]) => {
@@ -279,7 +293,7 @@ export function App({ work, runner }: { work: Workspace; runner: Runner }) {
           <button className="quiet" onClick={() => setNote(null)} aria-label="Close this message"><Close /></button>
         </div>
       )}
-      {open === "projects" && <Projects work={work} onVersions={() => setOpen("versions")} onDownload={download} onClose={() => setOpen(null)} onZip={(file) => void openZip(file)} onOpen={(act) => (setOpen(null), act())} />}
+      {open === "projects" && <Projects work={work} onGitHub={(place) => void openGitHub(place)} onVersions={() => setOpen("versions")} onDownload={download} onClose={() => setOpen(null)} onZip={(file) => void openZip(file)} onOpen={(act) => (setOpen(null), act())} />}
       {open === "share" && <Share work={work} onFollow={follow} onClose={() => setOpen(null)} />}
       {open === "versions" && (
         <VersionsDialog work={work} onClose={() => setOpen(null)}

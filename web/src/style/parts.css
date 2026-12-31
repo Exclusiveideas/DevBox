@@ -342,3 +342,25 @@ select { font: inherit; color: inherit; background: var(--raised); border: 0; bo
   .cable .run, .demo-end button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .cable .end { transition: none; } }
+
+/* Inside someone else's page */
+.name-field.from { flex: 1 1 280px; }
+.name-field.from input { width: 100%; }
+.zips + .way-go { margin-bottom: 8px; }
+.embed { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(0, 1fr); border: 1px solid var(--line); }
+.embed header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 0; }
+.embed .tabs { flex: 1; min-width: 0; align-self: end; }
+.embed .tab > button { padding-right: 14px; min-height: 42px; }
+.embed header .run { flex: none; min-height: 34px; }
+.embed .result { margin: 14px 12px 4px; }
+.embed .cm-editor .cm-content { padding-bottom: 24px; }
+.embed .logo { grid-column: 1 / -1; justify-self: end; height: 30px; margin: 6px 12px 8px; padding: 0 0 0 14px; color: inherit; text-decoration: none; font-size: 17px; }
+.embed .logo svg { width: 30px; height: 30px; }
+.embed .logo:hover span { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .embed { grid-template: auto minmax(0, 1.2fr) minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .embed .logo { width: auto; height: 44px; }
+  .embed .logo svg { top: 7px; }
+  .embed .logo span { display: inline; }
+  .embed header .run, .name-field.from + .run { min-height: 44px; }
+}

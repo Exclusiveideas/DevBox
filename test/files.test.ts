@@ -1,3 +1,4 @@
+import { choose, linkTo, placeOf, readings } from "../project/github.ts";
 import { describe, expect, test } from "vitest";
 import { freeName, moves, resolve, rows, wrongWith, type Content } from "../project/files.ts";
 import { search } from "../project/search.ts";
@@ -76,4 +77,25 @@ describe("zip files", () => {
     expect([...gather([["../../etc/passwd", new Uint8Array()], ["ok.js", new Uint8Array()]], left).keys()]).toEqual(["ok.js"]);
     expect(left).toEqual(["../../etc/passwd"]);
   });
+});
+
+test("links to GitHub are read the way people paste them", () => {
+  const read = (text: string) => {
+    const place = placeOf(text);
+    return place && linkTo(place);
+  };
+  for (const text of ["ada/tools", "github.com/ada/tools", "https://github.com/ada/tools.git", " https://www.github.com/ada/tools/?tab=readme#top "]) expect(read(text), text).toBe("/g/ada/tools");
+  expect(read("https://github.com/ada/tools/tree/main/a%20b")).toBe("/g/ada/tools/tree/main/a%20b");
+  expect(read("https://github.com/ada/tools/blob/main/src/x.js")).toBe("/g/ada/tools/tree/main/src");
+  for (const text of ["", "ada", "ada/..", "https://example.com/ada/tools", "ada/tools/issues/3", "ada/tools/tree/main/../..", "a b/c", "ada/tools/tree/%E0"]) expect(read(text), text).toBeNull();
+  expect(readings(["feature", "one", "src"])).toEqual([{ branch: "feature", folder: "one/src/" }, { branch: "feature/one", folder: "src/" }, { branch: "feature/one/src", folder: "" }]);
+});
+
+test("a large project on GitHub keeps the files near its top", () => {
+  const tree = [...Array.from({ length: 600 }, (_, n) => ({ path: `deep/down/${n}.js`, type: "blob", size: 1 })), { path: "README.md", type: "blob", size: 5 }, { path: "deep", type: "tree" }, { path: "huge.bin", type: "blob", size: 9e6 }];
+  const { files, left } = choose(tree, "");
+  expect(files).toHaveLength(500);
+  expect(files[0]).toEqual({ from: "README.md", path: "README.md" });
+  expect(left).toContain("huge.bin");
+  expect(choose(tree, "deep/down/").files[0]).toEqual({ from: "deep/down/0.js", path: "0.js" });
 });
