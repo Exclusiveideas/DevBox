@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -484,12 +485,66 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor({ state: "attached" });
     assert.deepEqual(await kept(), {});
   },
+  async "a public project opens from GitHub"({ page, kept }) {
+    const files: Record<string, string> = { "README.md": "# Hi", "src/main.py": "print('from GitHub')", "src/node_modules/x.js": "no", "src/lib/a b.py": "x = 1" };
+    const asked: string[] = [];
+    await page.context().route("https://api.github.com/**", (route) => {
+      asked.push(new URL(route.request().url()).pathname);
+      const known = /\/(HEAD|feature%2Fone|feature\/one)$/.test(asked.at(-1)!);
+      return route.fulfill({ status: known ? 200 : 404, headers: { "Access-Control-Allow-Origin": "*" }, json: { tree: Object.entries(files).map(([path, text]) => ({ path, type: "blob", size: text.length })) } });
+    });
+    await page.context().route("https://raw.githubusercontent.com/**", (route) => {
+      const path = decodeURIComponent(new URL(route.request().url()).pathname).replace(/^\/ada\/tools\/(HEAD|feature\/one)\//, "");
+      return route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: files[path]! });
+    });
+    await page.locator(".logo").click();
+    await page.getByText("Open from GitHub").click();
+    await page.locator(".from input").fill("https://github.com/ada/tools");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.title.startsWith("tools"));
+    await page.waitForTimeout(200);
+    assert.deepEqual(await kept(), { "README.md": "# Hi", "src/main.py": "print('from GitHub')", "src/lib/a b.py": "x = 1" });
+    // A folder, on a branch with a slash in its name.
+    await page.goto(`${site}/g/ada/tools/tree/feature/one/src`);
+    await page.waitForFunction(() => document.title.startsWith("src"));
+    await page.waitForTimeout(200);
+    assert.deepEqual(await kept(), { "main.py": "print('from GitHub')", "lib/a b.py": "x = 1" });
+    await page.goto(`${site}/g/ada/tools/tree/nothing`);
+    await page.getByText("There's no such public project").waitFor();
+  },
+  async "a copy inside another page can be changed and run, and keeps nothing"({ page, write, start }, browser) {
+    await start("JavaScript");
+    await write("console.log('from the page');");
+    await page.locator(".share").click();
+    await page.getByText("Make a link to a copy").click();
+    const html = await page.getByLabel("HTML for another page").inputValue();
+    const context = await browser.newContext();
+    const blog = await context.newPage();
+    blog.setDefaultTimeout(8000);
+    // Another website, with a small DevBox in it, and one that tries to hold all of DevBox.
+    const blogs = createServer((req, res) => void res.setHeader("Content-Type", "text/html").end(req.url === "/all" ? `<iframe src="${site}/"></iframe>` : `<h1>My blog</h1>${html}`)).listen(port + 1);
+    await blog.goto(`http://127.0.0.1:${port + 1}/`);
+    const inside = blog.frameLocator("iframe").first();
+    await inside.getByRole("button", { name: "Run", exact: true }).click();
+    await inside.locator(".console", { hasText: "from the page" }).waitFor({ timeout: 15_000 });
+    await inside.locator(".cm-content").click();
+    await blog.keyboard.press("ControlOrMeta+a");
+    await blog.keyboard.insertText("console.log('changed', 6 * 7);");
+    await inside.getByRole("button", { name: "Run", exact: true }).click();
+    await inside.locator(".console", { hasText: "changed 42" }).waitFor();
+    // DevBox itself can't be put inside another page.
+    await blog.goto(`http://127.0.0.1:${port + 1}/all`);
+    await blog.waitForTimeout(500);
+    assert.equal(await blog.frameLocator("iframe").locator(".app").count().catch(() => 0), 0);
+    await context.close();
+    blogs.close();
+  },
   async "a copy opens for someone else, and nothing in it starts by itself"({ page, write }, browser) {
     await page.locator(".row-name", { hasText: "script.js" }).click();
     await write('document.body.textContent = "from a friend";');
     await page.locator(".share").click();
     await page.getByText("Make a link to a copy").click();
-    const link = `http://${await page.locator(".link-row input").inputValue()}`;
+    const link = `http://${await page.getByLabel("Link to a copy").inputValue()}`;
     const context = await browser.newContext();
     const other = await context.newPage();
     await other.goto(link);

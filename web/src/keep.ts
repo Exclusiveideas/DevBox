@@ -127,7 +127,7 @@ export class Keep {
     return this.saved ? Promise.resolve() : new Promise((done) => this.idle.push(done));
   }
 
-  private put(name: string, write: Write) {
+  protected put(name: string, write: Write) {
     this.waiting.delete(name); // so that the newest is written last
     this.waiting.set(name, write);
     if (!this.busy) void this.write();
@@ -174,4 +174,13 @@ export class Keep {
     this.onChange();
     for (const done of this.idle.splice(0)) done();
   }
+}
+
+/** Keeps nothing, for a project that's only shown inside another page. */
+export class Nowhere extends Keep {
+  constructor() {
+    super({ open: () => ({}) } as unknown as IDBFactory);
+    this.versions.before = () => {};
+  }
+  protected override put() {}
 }

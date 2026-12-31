@@ -7,8 +7,8 @@ import type { Workspace } from "./workspace.ts";
 import { callMe, mostName, myName } from "./who.ts";
 
 /** A link, ready to send. */
-function Link({ url, label }: { url: string; label: string }) {
-  const [said, setSaid] = useState("Copy the link");
+function Link({ url, label, what = "Copy the link" }: { url: string; label: string; what?: string }) {
+  const [said, setSaid] = useState(what);
   const field = useRef<HTMLInputElement>(null);
   const copy = async () => {
     try {
@@ -18,13 +18,14 @@ function Link({ url, label }: { url: string; label: string }) {
       field.current!.select();
       setSaid("Now copy it from here");
     }
-    setTimeout(() => setSaid("Copy the link"), 2500);
+    setTimeout(() => setSaid(what), 2500);
   };
-  const phone = "share" in navigator && matchMedia("(pointer: coarse)").matches;
+  const html = url.startsWith("<");
+  const phone = !html && "share" in navigator && matchMedia("(pointer: coarse)").matches;
   return (
     <div className="link-row">
       <input ref={field} readOnly value={url.replace(/^https?:\/\//, "")} aria-label={label} onFocus={(event) => event.target.select()} />
-      <button className="run" onClick={() => void copy()} autoFocus>{said}</button>
+      <button className="run" onClick={() => void copy()} autoFocus={!html}>{said}</button>
       {phone && <button className="plain" onClick={() => void navigator.share({ url }).catch(() => {})}>Send</button>}
     </div>
   );
@@ -44,6 +45,10 @@ export function NameField({ onName, label = "Your name" }: { onName?: (name: str
     </label>
   );
 }
+
+/** The HTML that shows a copy inside another page. */
+const inside = (copy: string, name: string, file: string | null) =>
+  `<iframe src="${copy.replace("/c/", "/e/")}${file ? `/${encodeURIComponent(file)}` : ""}" title="${name.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}" width="100%" height="460" loading="lazy" style="border:0"></iframe>`;
 
 type Copying = { state: "no" | "busy" | "failed" | "large" | "often" } | { state: "done"; url: string };
 
@@ -119,7 +124,14 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
       <section className="way">
         <h3>Send a copy</h3>
         <p>Whoever opens the link gets the project as it is now, to keep and change. Nothing they do reaches yours.</p>
-        {copying.state === "done" ? <Link url={copying.url} label="Link to a copy" /> : (
+        {copying.state === "done" ? (
+          <>
+            <Link url={copying.url} label="Link to a copy" />
+            <h3>Put it in a page</h3>
+            <p>Paste this into the HTML of a blog post or a lesson. Readers see this copy with the file you have open now, and can change it and run it right there.</p>
+            <Link url={inside(copying.url, about.name, about.active)} label="HTML for another page" what="Copy the HTML" />
+          </>
+        ) : (
           <button className="plain" disabled={copying.state === "busy" || !work.files.size} onClick={() => void copy()}>{copying.state === "busy" ? "Making the link" : "Make a link to a copy"}</button>
         )}
         {copying.state === "failed" && <p className="bad" role="alert">DevBox couldn't make the link. Check your internet connection and try again.</p>}
