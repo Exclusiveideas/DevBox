@@ -5,5 +5,5 @@
     "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "noEmit": true,
     "skipLibCheck": true, "types": ["node", "vite/client"]
   },
-  "include": ["project", "server", "web", "test", "vite.config.ts"]
+  "include": ["project", "room", "server", "web", "test", "vite.config.ts"]
 }
