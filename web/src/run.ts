@@ -1,6 +1,7 @@
 import { isSay, type Say, type Start } from "../../project/say.ts";
 import { kindOf, type Target } from "../../project/what-runs.ts";
 import { buildPage } from "./page.ts";
+import { serve, workerCode } from "./parts.ts";
 import type { Workspace } from "./workspace.ts";
 
 export type Entry =
@@ -15,6 +16,8 @@ const most = { entries: 1500, text: 120_000 };
 export class Runner {
   state: State = "idle";
   loading = "";
+  /** It's taking a while, so it's worth saying why. */
+  slow = false;
   target: Target | null = null;
   ok = true;
   entries: Entry[] = [];
@@ -25,6 +28,7 @@ export class Runner {
 
   private frame: HTMLIFrameElement | null = null;
   private ready: Promise<void> | null = null;
+  private filled = false;
   private run = 0;
   private nextId = 1;
   private size = 0;
@@ -75,22 +79,32 @@ export class Runner {
     this.page = null;
     this.state = "loading";
     this.loading = "";
+    this.slow = false;
     const start: Start = {
       kind: target.kind, path: target.path, files: new Map(this.work.files), input: `${location.origin}/input`,
     };
     const run = this.run;
     void this.box().then(() => {
       if (run === this.run) this.frame!.contentWindow!.postMessage({ run, start }, "*");
+    }, () => {
+      if (run !== this.run) return;
+      this.take({ kind: "err", text: "A part of DevBox couldn't be downloaded. Check your internet connection, then run it again.\n" });
+      this.take({ kind: "end", ok: false });
     });
+    setTimeout(() => {
+      if (run !== this.run || this.state !== "loading") return;
+      this.slow = true;
+      this.changed();
+    }, 2500);
     if (!quiet) this.changed();
   }
 
   /** Gets Python or SQLite ready while the visitor is still reading. */
   warm(kind: Start["kind"]) {
-    if (kind === "js" || this.busy) return;
+    if (this.busy) return;
     void this.box().then(() => {
       if (!this.busy) this.frame!.contentWindow!.postMessage({ warm: kind }, "*");
-    });
+    }, () => {}); // the run itself will say what's wrong
   }
 
   stop() {
@@ -152,7 +166,14 @@ export class Runner {
     this.frame?.contentWindow?.postMessage({ stop: true }, "*");
   }
 
-  private box(): Promise<void> {
+  private async box(): Promise<void> {
+    const [code] = await Promise.all([workerCode(), this.open()]);
+    if (this.filled) return;
+    this.filled = true;
+    this.frame!.contentWindow!.postMessage({ code }, "*");
+  }
+
+  private open(): Promise<void> {
     this.ready ??= new Promise((done) => {
       const frame = document.createElement("iframe");
       frame.setAttribute("sandbox", "allow-scripts");
@@ -175,7 +196,9 @@ export class Runner {
   pageWindow: () => Window | null = () => null;
 
   private hear = ({ source, data }: MessageEvent) => {
-    if (typeof data !== "object" || data === null || !isSay(data.say)) return;
+    if (typeof data !== "object" || data === null) return;
+    if (source === this.frame?.contentWindow && data.parts instanceof MessagePort) return serve(data.parts);
+    if (!isSay(data.say)) return;
     if (source === this.frame?.contentWindow) {
       if (data.run === this.run && this.busy) this.take(data.say);
     } else if (source && source === this.pageWindow() && this.state === "live") this.take(data.say);

@@ -107,6 +107,25 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await run();
     await see(/ran on its own, without a page/);
   },
+  async "after the first run, nothing is downloaded again"({ page, start, run, see, write }) {
+    for (const [template, code] of [["Python", 'print("snake", 6 * 7)'], ["SQL", "select 'snake', 6 * 7;"], ["JavaScript", 'console.log("snake", 6 * 7)']] as const) {
+      await start(template);
+      await write(code);
+      await run();
+      await see(/snake\s42[^]*$/, 20_000);
+      await page.waitForTimeout(1500);
+      await page.context().setOffline(true);
+      for (let again = 0; again < 2; again++) {
+        await write(`${code.replace("6", "7")}${template === "SQL" ? "--" : ""}`);
+        await run();
+        await see(/snake\s49/, 20_000);
+        await write(code);
+        await run();
+        await see(/snake\s42/, 20_000);
+      }
+      await page.context().setOffline(false);
+    }
+  },
   async "SQL shows rows, and the line of a mistake"({ start, run, see, write }) {
     await start("SQL");
     await run();

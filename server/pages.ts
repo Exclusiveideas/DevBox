@@ -12,7 +12,7 @@ const types: Record<string, string> = {
 const everywhere = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 const app = {
   "Content-Security-Policy":
-    "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'self'; connect-src 'self' https://cdn.jsdelivr.net/pyodide/; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 // Programs run in these two pages. The sandbox takes their address away, even when someone
 // opens one by itself, so a program can never read what DevBox saved in the browser.

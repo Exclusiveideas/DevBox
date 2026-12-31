@@ -20,7 +20,8 @@ export default defineConfig({
     },
   ],
   define: { PYTHON: JSON.stringify(pyodide) },
-  worker: { format: "es" },
+  // One file, because it runs from a copy that has no address to find others by.
+  worker: { format: "es", rolldownOptions: { output: { codeSplitting: false } } },
   build: {
     outDir: "dist", emptyOutDir: true, target: "es2023", assetsInlineLimit: 0,
     rolldownOptions: { input: { index: "web/index.html", box: "web/box.html" } },

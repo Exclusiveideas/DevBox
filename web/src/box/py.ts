@@ -1,24 +1,42 @@
 import type { PyodideInterface } from "pyodide";
 import type { Start } from "../../../project/say.ts";
+import { part } from "./part.ts";
 import { ask, say } from "./talk.ts";
-
-declare const PYTHON: string;
 
 const home = "/project/";
 let ready: Promise<PyodideInterface> | null = null;
+
+// Python asks for its own files at these addresses, which nothing answers but us.
+const folder = "https://python.invalid/";
+const shelf = "https://packages.invalid/";
+
+async function handIn() {
+  const real = self.fetch.bind(self);
+  self.fetch = async (what, options) => {
+    const url = String(what instanceof Request ? what.url : what);
+    const name = url.startsWith(folder) ? `python/${url.slice(folder.length)}` : url.startsWith(shelf) ? `packages/${url.slice(shelf.length)}` : null;
+    if (!name) return real(what, options);
+    return new Response(await part(name, options?.integrity), { headers: { "Content-Type": name.endsWith(".wasm") ? "application/wasm" : "application/octet-stream" } });
+  };
+  const module = async (name: string) => {
+    const at = URL.createObjectURL(new Blob([await part(`python/${name}`)], { type: "text/javascript" }));
+    return import(/* @vite-ignore */ at);
+  };
+  return Promise.all([module("pyodide.mjs") as Promise<typeof import("pyodide")>, module("pyodide.asm.mjs")]);
+}
 
 /** Python takes a moment to start, so one is kept ready for the next run. */
 export function warmPython(): Promise<PyodideInterface> {
   ready ??= (async () => {
     // Python refuses plain workers, which it recognises by this function. Ours loads modules just as well.
     Object.assign(self, { importScripts: undefined });
-    const folder = new URL(`/python/${PYTHON}/`, self.location.origin === "null" ? import.meta.url : self.location.origin).href;
-    const { loadPyodide } = (await import(/* @vite-ignore */ `${folder}pyodide.mjs`)) as typeof import("pyodide");
+    const [{ loadPyodide }, inside] = await handIn();
     return loadPyodide({
       indexURL: folder,
-      packageBaseUrl: `https://cdn.jsdelivr.net/pyodide/v${PYTHON}/full/`,
+      packageBaseUrl: shelf,
+      createPyodideModule: inside.default,
       env: { HOME: "/home/pyodide", PYTHONUNBUFFERED: "1", PYTHONDONTWRITEBYTECODE: "1" },
-    });
+    } as Parameters<typeof loadPyodide>[0]);
   })();
   return ready;
 }
