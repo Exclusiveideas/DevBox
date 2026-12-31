@@ -304,6 +304,9 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
       await navigator.serviceWorker.ready;
       while (!(await caches.match("/"))) await new Promise((done) => setTimeout(done, 50));
     });
+    // Being offline doesn't stop live connections in every test browser, so this does.
+    let away = true;
+    await page.context().routeWebSocket(/\/live\//, (socket) => void (away ? socket.close() : socket.connectToServer()));
     await newFile("notes.txt");
     await write("before");
     await page.context().setOffline(true);
@@ -318,6 +321,7 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.waitForTimeout(100);
     await page.reload();
     await page.locator(".cm-content", { hasText: "written offline" }).waitFor();
+    away = false;
     await page.context().setOffline(false);
     await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor({ state: "attached" });
     assert.deepEqual(await kept(), {});
