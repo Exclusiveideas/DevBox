@@ -7,6 +7,8 @@ import type { Workspace } from "./workspace.ts";
 
 export type State = "idle" | "loading" | "running" | "asking" | "live";
 
+/** How long a program may be silent before we say so. */
+const patience = 5000;
 const most = { entries: 1500, weight: 200_000 };
 /** How hard a text is to draw. A line costs something, however short it is. */
 const weigh = (text: string) => {
@@ -21,6 +23,8 @@ export class Runner {
   loading = "";
   /** It's taking a while, so it's worth saying why. */
   slow = false;
+  /** The program has run for a while without a word, so it may never end. */
+  silent = false;
   target: Target | null = null;
   ok = true;
   entries: Entry[] = [];
@@ -158,6 +162,7 @@ export class Runner {
     if (this.state !== "asking") return;
     this.state = "running";
     this.add({ kind: "in", text: line });
+    this.listen();
     const at = this.askAt;
     const send = (tries: number): Promise<unknown> =>
       fetch(at, { method: "POST", body: line }).then((res) => {
@@ -196,7 +201,21 @@ export class Runner {
   private checks = 0;
   onPython: (path: string, source: string, wrong: Wrong | null) => void = () => {};
 
+  /** Waits for the program to say something. */
+  private listen() {
+    clearTimeout(this.silence);
+    this.silent = false;
+    if (this.state !== "running") return;
+    this.silence = window.setTimeout(() => {
+      this.silent = this.state === "running";
+      this.changed();
+    }, patience);
+  }
+  private silence = 0;
+
   private halt() {
+    clearTimeout(this.silence);
+    this.silent = false;
     this.frame?.contentWindow?.postMessage({ stop: true }, "*");
   }
 
@@ -252,11 +271,13 @@ export class Runner {
       case "started":
         this.state = "running";
         this.began = performance.now();
+        this.listen();
         break;
       case "ask":
         if (!say.at.startsWith(`${location.origin}/input/`)) return;
         this.askAt = say.at;
         this.state = "asking";
+        this.listen();
         break;
       case "keep": {
         const id = this.work.about!.id;
@@ -275,6 +296,7 @@ export class Runner {
         break;
       case "end":
         this.state = "idle";
+        this.listen();
         this.ok = say.ok;
         this.took = performance.now() - this.began;
         if (this.target?.kind === "py") this.warm("py");
@@ -293,6 +315,7 @@ export class Runner {
       this.entries = [...this.entries.slice(0, -1), { ...last, text: last.text + entry.text }];
     else this.entries = [...this.entries, { ...entry, id: this.nextId++ } as Entry];
     this.size += "text" in entry ? weigh(entry.text) : 0;
+    this.listen();
     while (this.entries.length > most.entries || (this.size > most.weight && this.entries.length > 1)) {
       const [gone, ...rest] = this.entries;
       this.size -= gone && "text" in gone ? weigh(gone.text) : 0;

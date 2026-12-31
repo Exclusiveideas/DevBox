@@ -99,6 +99,9 @@ function Console({ runner, files, next, onRun, onJump }: Mine) {
       {!runner.target && (next ? <p className="empty">Press <button className="link" onClick={onRun}>Run {next.path}</button> to see what it does.</p>
         : <p className="empty">There's nothing to run yet. DevBox runs web pages, JavaScript, TypeScript, Python and SQL.</p>)}
       {runner.target && state === "idle" && !entries.length && <p className="empty">It finished without printing anything.</p>}
+      {runner.silent && (
+        <p className="empty">{entries.length ? "It's still running, but it hasn't printed anything for a while." : "It's still running, and hasn't printed anything yet."} If it's in a loop that never ends, <button className="link" onClick={() => runner.stop()}>stop it</button>.</p>
+      )}
       {state === "asking" && <Answer onSend={(line) => runner.answer(line)} />}
     </Lines>
   );
