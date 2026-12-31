@@ -52,8 +52,18 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
   const about = work.about!;
   const [copying, setCopying] = useState<Copying>({ state: "no" });
   const [reporting, setReporting] = useState(false);
+  const [replay, setReplay] = useState<"no" | "busy" | "failed" | { url: string }>("no");
   const unfit = live ? null : work.unfit();
 
+  const watch = async () => {
+    setReplay("busy");
+    try {
+      const answer = await fetch(`/replays/of/${about.room}`, { method: "POST" });
+      setReplay(answer.ok ? { url: `${location.origin}/w/${await answer.text()}` } : "failed");
+    } catch {
+      setReplay("failed");
+    }
+  };
   const copy = async () => {
     const zip = pack(work.files);
     if (zip.length > 6_000_000) return setCopying({ state: "large" });
@@ -74,7 +84,7 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
       {live ? (
         <>
           <Link url={`${location.origin}/r/${about.room}`} label="Link to write together" />
-          <p className="fine">Whoever has this link can read and change everything here, up to {limits.people} people at once. You see each other type, and see what each other's programs print.</p>
+          <p className="fine">Whoever has this link can read and change everything here, up to {limits.people} people at once. They can also watch how it was written, with what was deleted since.</p>
           <h3>Here now</h3>
           <ul className="here">
             <li><i style={{ background: "var(--ink)" }} /><NameField onName={(name) => live.rename(name)} label="You" /></li>
@@ -95,6 +105,17 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
           {unfit ? <p className="bad">{unfit}</p> : <div className="way-go"><NameField /><button className="run" onClick={() => work.share()}>Make a link</button></div>}
         </section>
       )}
+      {live && (
+        <section className="way">
+          <h3>Watch how it was written</h3>
+          <p>A replay plays every change from the start, and shows who made it. Whoever opens its link can watch, and can't change anything here.</p>
+          {typeof replay === "object" ? <Link url={replay.url} label="Link to the replay" /> : (
+            <button className="plain" disabled={replay === "busy"} onClick={() => void watch()}>{replay === "busy" ? "Making the link" : "Make a link to the replay"}</button>
+          )}
+          {typeof replay === "object" && <a href={replay.url} target="_blank">Watch it now</a>}
+          {replay === "failed" && <p className="bad" role="alert">DevBox couldn't make the link. Check your internet connection and try again.</p>}
+        </section>
+      )}
       <section className="way">
         <h3>Send a copy</h3>
         <p>Whoever opens the link gets the project as it is now, to keep and change. Nothing they do reaches yours.</p>
@@ -105,7 +126,7 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
         {copying.state === "large" && <p className="bad" role="alert">This project is too large for a link. It can have up to 6 MB as a zip file. Download it and send the file instead.</p>}
         {copying.state === "often" && <p className="bad" role="alert">You've made a lot of links in the last hour. Try again a little later.</p>}
       </section>
-      <p className="fine">A shared project is private to whoever has its link, and is stored on DevBox's server. It's deleted {keptDays} days after its last change, and a copy 90 days after someone last opened it. What's in your own browser stays.</p>
+      <p className="fine">A shared project is private to whoever has its link, and is stored on DevBox's server. It's deleted {keptDays} days after its last change, and a copy 90 days after someone last opened it. What's in your own browser stays. <a href="/how" target="_blank">See how writing together works</a>.</p>
       {(live || about.copy) && (
         <div className="way-end">
           {live && <button className="plain" onClick={() => (onClose(), work.apart("You left. This project is your own again, and the others still have theirs."))}>Leave, and keep it for myself</button>}
@@ -116,7 +137,7 @@ export function Share({ work, onFollow, onClose }: { work: Workspace; onFollow: 
   );
 }
 
-function Reporting({ name, onClose }: { name: string; onClose: () => void }) {
+export function Reporting({ name, onClose }: { name: string; onClose: () => void }) {
   const [why, setWhy] = useState<Reason | null>(null);
   const [words, setWords] = useState("");
   const [state, setState] = useState<"asking" | "sending" | "sent" | "failed" | "enough">("asking");

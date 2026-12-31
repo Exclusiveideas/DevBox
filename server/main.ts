@@ -8,6 +8,7 @@ import type { ToServer } from "../room/message.ts";
 import { Copies, copyDays } from "./copies.ts";
 import { Input } from "./input.ts";
 import { pages } from "./pages.ts";
+import { Replays } from "./replays.ts";
 import { Reports } from "./reports.ts";
 import { Rooms } from "./rooms.ts";
 import { Store } from "./store.ts";
@@ -29,13 +30,14 @@ mkdirSync(folder, { recursive: true });
 const store = new Store(join(folder, "devbox.db"));
 const rooms = new Rooms(store);
 const copies = new Copies(store);
+const replays = new Replays(store);
 const reports = new Reports(store, rooms, env.REPORTS_KEY, visitor);
 const input = new Input();
 const page = pages(join(import.meta.dirname, "../web/dist"));
 const http = createServer((req, res) => {
   const from = visitor(req);
   if (req.url?.startsWith("/api/")) return void reports.answer(req, res);
-  if (!input.answer(req, res, from) && !copies.answer(req, res, from)) page(req, res);
+  if (!input.answer(req, res, from) && !copies.answer(req, res, from) && !replays.answer(req, res, from)) page(req, res);
 });
 const live = new WebSocketServer({
   noServer: true, maxPayload: 1_000_000,
@@ -126,6 +128,7 @@ const day = 86_400_000;
 const tidy = () => {
   made = new Map();
   copies.forget();
+  replays.forget();
   reports.forget();
   // A reported project stays until I have looked at it, or this long.
   store.dropOldReports(Date.now() - 30 * day);

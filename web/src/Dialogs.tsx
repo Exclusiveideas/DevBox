@@ -96,7 +96,7 @@ export function LookDialog({ look, onLook, onClose }: { look: Look; onLook: (loo
           <div key={what}><dt>{what}</dt><dd>{key(keys)}</dd></div>
         ))}
       </dl>
-      <p className="fine">DevBox saves while you type, so there's no key for saving. <a href="https://github.com/Exclusiveideas/DevBox" target="_blank" rel="noreferrer">See its code on GitHub</a>.</p>
+      <p className="fine">DevBox saves while you type, so there's no key for saving. <a href="https://github.com/Exclusiveideas/DevBox" target="_blank" rel="noreferrer">See its code on GitHub</a>, or <a href="/how" target="_blank">how it works</a>.</p>
     </Dialog>
   );
 }

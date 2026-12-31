@@ -91,6 +91,8 @@ export class Reports {
     if (already >= most.reportsPerHour) return say(429);
     const report = await read(req);
     if (!isReport(report)) return say(400);
+    // Someone who only watched it doesn't know the room's own name.
+    report.name = this.store.replay(report.name) ?? report.name;
     if (!this.store.has(report.name) && !this.store.copy(report.name)) return say(404);
     this.sent.set(from, already + 1);
     const all = this.store.reports();

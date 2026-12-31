@@ -24,6 +24,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS changes_room ON changes (room, n);
       CREATE TABLE IF NOT EXISTS copies (name TEXT PRIMARY KEY, body BLOB NOT NULL, used INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS removed (name TEXT PRIMARY KEY, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS replays (name TEXT PRIMARY KEY, room TEXT NOT NULL UNIQUE);
       CREATE TABLE IF NOT EXISTS reports (name TEXT NOT NULL, why TEXT NOT NULL, words TEXT NOT NULL, at INTEGER NOT NULL);
     `);
     this.sql = {
@@ -42,6 +43,11 @@ export class Store {
       dropCopies: this.db.prepare("DELETE FROM copies WHERE used < ? AND name NOT IN (SELECT name FROM reports)"),
       remove: this.db.prepare("INSERT OR IGNORE INTO removed (name, at) VALUES (?, ?)"),
       removed: this.db.prepare("SELECT 1 FROM removed WHERE name = ?"),
+      addReplay: this.db.prepare("INSERT OR IGNORE INTO replays (name, room) VALUES (?, ?)"),
+      replayOf: this.db.prepare("SELECT name FROM replays WHERE room = ?"),
+      replay: this.db.prepare("SELECT room FROM replays WHERE name = ?"),
+      dropReplay: this.db.prepare("DELETE FROM replays WHERE room = ?"),
+      history: this.db.prepare("SELECT body, at FROM changes WHERE room = ? ORDER BY n"),
       report: this.db.prepare("INSERT INTO reports (name, why, words, at) VALUES (?, ?, ?, ?)"),
       reports: this.db.prepare("SELECT name, why, words, at FROM reports ORDER BY at"),
       dropReports: this.db.prepare("DELETE FROM reports WHERE name = ?"),
@@ -93,8 +99,26 @@ export class Store {
   /** Deletes rooms that nobody has changed since `before`, except these. */
   dropQuiet(before: number, except: Set<string>) {
     const quiet = (this.sql.quiet.all(before) as { room: string }[]).filter(({ room }) => !except.has(room));
-    for (const { room } of quiet) this.sql.drop.run(room);
+    for (const { room } of quiet) {
+      this.sql.drop.run(room);
+      this.sql.dropReplay.run(room);
+    }
     return quiet.length;
+  }
+
+  /** The name under which people can watch a room, and not change it. It says nothing about the room's own name. */
+  replayOf(room: string, fresh: string): string {
+    this.sql.addReplay.run(fresh, room);
+    return (this.sql.replayOf.get(room) as { name: string }).name;
+  }
+  replay(name: string): string | null {
+    return (this.sql.replay.get(name) as { room: string } | undefined)?.room ?? null;
+  }
+  /** Every change with the moment it was saved, as one JSON list. */
+  history(room: string): string {
+    const parts: string[] = [];
+    for (const { body, at } of this.sql.history.iterate(room) as Iterable<{ body: string; at: number }>) parts.push(`[${at},${body}]`);
+    return `[${parts.join()}]`;
   }
 
   keepCopy(name: string, body: Uint8Array) {
@@ -134,6 +158,7 @@ export class Store {
       this.sql.remove.run(name, Date.now());
       this.sql.drop.run(name);
       this.sql.dropCopy.run(name);
+      this.sql.dropReplay.run(name);
       this.sql.dropReports.run(name);
     });
   }

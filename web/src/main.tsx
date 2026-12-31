@@ -12,12 +12,14 @@ import { Component, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { unpack } from "../../project/zip.ts";
 import { App } from "./App.tsx";
+import { How } from "./How.tsx";
 import { Keep } from "./keep.ts";
 import { readLook, useIt } from "./look.ts";
 import { Reports } from "./Reports.tsx";
 import { Runner } from "./run.ts";
 import { Joining } from "./Share.tsx";
 import { shareRuns } from "./together.ts";
+import { Watch } from "./Watch.tsx";
 import { Workspace } from "./workspace.ts";
 
 useIt(readLook());
@@ -96,7 +98,10 @@ function Way({ work, runner, room, onLeave }: { work: Workspace; runner: Runner;
   return work.about ? <App work={work} runner={runner} /> : <Joining work={work} room={room} onLeave={onLeave} />;
 }
 
+const replay = /^\/w\/([a-z0-9]{16})$/.exec(location.pathname)?.[1];
 if (location.pathname === "/reports") show(<Reports />);
+else if (location.pathname === "/how") show(<How />);
+else if (replay) show(<Watch name={replay} />);
 else
   begin().catch(() =>
     show(

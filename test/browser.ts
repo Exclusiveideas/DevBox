@@ -74,6 +74,18 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await page.locator(".console .link", { hasText: "line 8" }).click();
     assert.equal(await page.locator(".cm-lineNumbers .cm-activeLineGutter").innerText(), "8");
   },
+  async "a browser that tidies up while Python waits doesn't stop it"({ page, start, run, see, answer, write }) {
+    await start("Python");
+    await write("import js\nfrom pyodide.ffi import create_proxy\nfor turn in range(3):\n    for i in range(3000):\n        js.Array.of(create_proxy([i]), js.Uint8Array.new(5000))\n    print('Got ' + input('Next? '))\nprint('All done')");
+    await run();
+    for (const line of ["one", "two", "three"]) {
+      await see(/Next\? \n*$/, 20_000);
+      await page.waitForTimeout(300);
+      await answer(line);
+      await see(new RegExp(`Got ${line}`));
+    }
+    await see(/All done/);
+  },
   async "an endless loop can always be stopped"({ page, start, run, see, write }) {
     for (const [template, code] of [["JavaScript", "while (true) {}"], ["JavaScript", "while (true) console.log('x');"], ["Python", "while True: pass"], ["Python", "while True: print('x')"]] as const) {
       await start(template);
@@ -298,6 +310,78 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     await ben.reload();
     await ben.locator(".row-name", { hasText: "say.js" }).waitFor();
     await context.close();
+  },
+  async "a replay plays what was written, and can't change it"({ page, start, write, run, see }, browser) {
+    await start("JavaScript");
+    await write("// first\n");
+    await page.locator(".share").click();
+    await page.locator(".name-field input").fill("Ada");
+    await page.locator("dialog .run", { hasText: "Make a link" }).click();
+    await page.keyboard.press("Escape");
+    await write("console.log('replayed');");
+    await run();
+    await see(/replayed/);
+    await page.locator(".saved", { hasText: "Everyone has this version" }).waitFor();
+    await page.waitForTimeout(400);
+    await page.locator(".share").click();
+    await page.getByText("Make a link to the replay").click();
+    const link = `http://${await page.getByLabel("Link to the replay").inputValue()}`;
+
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    other.setDefaultTimeout(6000);
+    await other.goto(link);
+    const code = other.locator(".cm-content");
+    await other.getByText("Play again").waitFor();
+    await other.locator(".cm-content", { hasText: "console.log('replayed');" }).waitFor();
+    const slider = other.getByLabel("Moment in the replay");
+    await slider.focus();
+    await other.keyboard.press("Home");
+    await other.locator(".cm-content", { hasText: "// first" }).waitFor();
+    await code.click();
+    await other.keyboard.type("no");
+    assert.equal((await code.innerText()).trim(), "// first");
+    // The run is marked, and leads to the moment it happened.
+    await other.getByLabel(/where Ada ran main\.js/).click();
+    await other.getByText("Ada ran main.js").waitFor();
+    await other.getByText("Open a copy").click();
+    await other.waitForFunction(() => location.hash.length > 1);
+    await other.locator(".cm-content", { hasText: "console.log('replayed');" }).waitFor();
+    assert.match(await other.title(), /^JavaScript/);
+    await other.goto(`${site}/w/${"a".repeat(16)}`);
+    await other.getByText("This replay isn't here any more").waitFor();
+    await context.close();
+  },
+  async "two pages with the cable out end up the same"({ page }) {
+    await page.goto(`${site}/how`);
+    const [ada, ben] = [page.getByLabel("Ada's page"), page.getByLabel("Ben's page")];
+    const type = async (pad: typeof ada, text: string) => {
+      await pad.click();
+      await page.keyboard.press("ControlOrMeta+Home");
+      await page.keyboard.type(text);
+    };
+    await type(ada, "Yes! ");
+    await page.waitForFunction(() => document.querySelectorAll(".cm-content")[1]!.textContent!.startsWith("Yes! The"));
+    await page.getByText("Unplug").click();
+    await type(ada, "One. ");
+    await type(ben, "Two. ");
+    assert.match(await ada.innerText(), /^One\. Yes/);
+    assert.match(await ben.innerText(), /^Two\. Yes/);
+    await page.getByText("5 letters waiting to cross").first().waitFor();
+    await page.getByText("Plug it in", { exact: true }).click();
+    await page.getByText("Both pages are the same.").waitFor();
+    assert.match(await ada.innerText(), /^(One\. Two\.|Two\. One\.) Yes/);
+    assert.equal(await ben.innerText(), await ada.innerText());
+    // Undo takes back only what was typed on that side.
+    await ben.click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(() => [...document.querySelectorAll(".cm-content")].every((one) => /^One\. Yes/.test(one.textContent!)));
+    await page.getByText("Show me").click();
+    await page.getByText("Plug it in", { exact: true }).waitFor();
+    await page.getByText("Both pages are the same.").waitFor({ timeout: 10_000 });
+    assert.match(await ada.innerText(), /^The (sleepy big black|big black sleepy) cat/);
+    await page.setViewportSize({ width: 360, height: 640 });
+    assert.equal(await page.evaluate(() => document.querySelector(".how")!.scrollWidth), 360);
   },
   async "it opens without the internet, and a shared project catches up"({ page, write, newFile, kept }) {
     await page.evaluate(async () => {

@@ -8,7 +8,7 @@ export function callMe(name: string) {
 }
 
 /** One for each person, and none of them is the red of the running box. */
-const colours = ["#2f7fd6", "#1f9a68", "#b45ad0", "#c27a00", "#d1477f", "#0f97a8", "#7a72e0", "#7d8c1c"];
+export const colours = ["#2f7fd6", "#1f9a68", "#b45ad0", "#c27a00", "#d1477f", "#0f97a8", "#7a72e0", "#7d8c1c"];
 
 /** Gives each person here their own colour, and keeps it while they stay. */
 export class Colours {

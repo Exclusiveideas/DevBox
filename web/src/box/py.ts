@@ -30,13 +30,20 @@ export function warmPython(): Promise<PyodideInterface> {
   ready ??= (async () => {
     // Python refuses plain workers, which it recognises by this function. Ours loads modules just as well.
     Object.assign(self, { importScripts: undefined });
+    // Python's objects are tidied up whenever the browser likes. In Safari that can be while
+    // the program waits for typing, when Python can't be touched, and it stopped the program.
+    // This worker only lives for one program, so nothing needs tidying up.
+    const real = self.FinalizationRegistry;
+    self.FinalizationRegistry = class { register() {} unregister() { return false; } } as unknown as typeof real;
     const [{ loadPyodide }, inside] = await handIn();
-    return loadPyodide({
+    const py = await loadPyodide({
       indexURL: folder,
       packageBaseUrl: shelf,
       createPyodideModule: inside.default,
       env: { HOME: "/home/pyodide", PYTHONUNBUFFERED: "1", PYTHONDONTWRITEBYTECODE: "1" },
     } as Parameters<typeof loadPyodide>[0]);
+    self.FinalizationRegistry = real;
+    return py;
   })();
   return ready;
 }

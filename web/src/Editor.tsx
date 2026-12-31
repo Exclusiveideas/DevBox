@@ -30,6 +30,8 @@ const colours = HighlightStyle.define([
   { tag: t.invalid, color: "var(--bad)" },
 ]);
 
+export const painted = syntaxHighlighting(colours);
+
 const words = {
   Find: "Find in this file", Replace: "Replace with", next: "Next", previous: "Previous", all: "Select all",
   "match case": "Match case", regexp: "Pattern", "by word": "Whole words", replace: "Replace", "replace all": "Replace all", close: "Close search",
@@ -104,7 +106,7 @@ export function Editor({ work, project, path, wrap, jump, onRun, onSearch }: Pro
         ]),
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter({ openText: "⌄", closedText: "›" }), drawSelection(), dropCursor(),
         EditorState.allowMultipleSelections.of(true), EditorState.tabSize.of(2), indentUnit.of(endingOf(at) === "py" ? "    " : "  "), indentOnInput(),
-        syntaxHighlighting(colours), bracketMatching(), closeBrackets(), autocompletion(), rectangularSelection(), highlightActiveLine(), highlightSelectionMatches(),
+        painted, bracketMatching(), closeBrackets(), autocompletion(), rectangularSelection(), highlightActiveLine(), highlightSelectionMatches(),
         search({ top: true }), EditorState.phrases.of(words),
         keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
         EditorView.contentAttributes.of(() => ({ "aria-label": `The text of ${now.current.path}`, spellcheck: "false", autocapitalize: "off", autocorrect: "off" })),

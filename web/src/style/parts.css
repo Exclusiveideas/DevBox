@@ -222,3 +222,84 @@ textarea { font: inherit; color: inherit; background: var(--sheet); border: 1px 
   textarea { height: auto; }
   .link-row .plain, .way-go .plain, .way > .plain, .way-end .plain, .whose button, .report fieldset label { min-height: 44px; }
 }
+
+/* Replay: the code, and under it a strip in the colour of whoever was writing */
+.watch { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.watch .logo { color: inherit; text-decoration: none; }
+.watch h1 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watch .top .link { margin-left: auto; flex: none; }
+.watch .top .plain { flex: none; display: inline-flex; gap: 0.3em; }
+.writers { display: flex; gap: 14px; margin-left: 12px; min-width: 0; overflow: hidden; }
+.writers li { display: flex; align-items: center; gap: 7px; color: var(--soft); white-space: nowrap; }
+.writers li.on { color: var(--ink); }
+.writers i { width: 12px; height: 12px; flex: none; }
+.follow { margin: 2px 8px 2px auto; position: sticky; right: 8px; flex: none; }
+.deck { display: flex; align-items: center; gap: 18px; padding: 12px 16px 14px; }
+.deck .run { min-width: 128px; justify-content: center; }
+.reel { flex: 1; min-width: 0; }
+.reel p { display: flex; justify-content: space-between; gap: 16px; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reel p span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.reel b { color: var(--ink); font-weight: 600; }
+.strip { position: relative; height: 26px; margin: 6px 0 0; background: var(--raised); }
+.strip i { position: absolute; top: 7px; bottom: 7px; }
+.strip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: linear-gradient(var(--ink), var(--ink)) var(--at) 0 / 3px 100% no-repeat; cursor: pointer; }
+.strip input::-webkit-slider-thumb { appearance: none; width: 3px; height: 26px; background: transparent; }
+.strip input::-moz-range-thumb { width: 3px; height: 26px; border: 0; background: transparent; }
+.runs { position: relative; height: 22px; }
+.runs button { position: absolute; width: 24px; height: 22px; margin-left: -8px; color: var(--soft); }
+.runs button:hover { color: var(--ink); }
+.runs .failed { color: var(--bad); }
+.runs .icon { width: 16px; height: 16px; margin: 3px 0 0 1px; }
+select { font: inherit; color: inherit; background: var(--raised); border: 0; border-radius: 0; height: 38px; padding: 0 8px; }
+@media (max-width: 760px) {
+  .writers, .wide { display: none; }
+  .deck { flex-wrap: wrap; gap: 10px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .reel { order: -1; flex-basis: 100%; }
+  .strip { height: 44px; }
+  .strip i { top: 14px; bottom: 14px; }
+  .strip input::-webkit-slider-thumb { height: 44px; }
+  .deck .run { flex: 1; }
+  select, .watch .top :is(.plain, .link), .follow { min-height: 44px; height: 44px; }
+}
+
+/* How it works: two pages and the cable between them */
+.how { height: 100dvh; overflow: auto; }
+.how .top { justify-content: space-between; }
+.how .logo, .how .top .run { color: inherit; text-decoration: none; }
+.how .top .run { color: var(--on-go); padding: 0 16px; }
+.how article { max-width: 1000px; margin: 0 auto; padding: 40px 24px 96px; }
+.how h1 { font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 14px; max-width: 20ch; text-wrap: balance; }
+.how article > h2 { font-size: 22px; line-height: 1.25; margin: 48px 0 8px; }
+.how article > p { font-size: 17px; line-height: 1.55; max-width: 66ch; margin-bottom: 14px; }
+.demo { display: grid; grid-template-columns: minmax(0, 1fr) 160px minmax(0, 1fr); margin-top: 32px; }
+.pad { background: var(--sheet); border: 3px solid var(--of); display: flex; flex-direction: column; min-width: 0; }
+.pad h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0; padding: 10px 14px 0; }
+.pad h2 i { width: 12px; height: 12px; background: var(--of); }
+.pad h2 span { margin-left: auto; font-weight: 400; font-size: 14px; color: var(--soft); }
+.pad .cm-editor { font-size: 17px; }
+.pad .cm-editor .cm-content { padding: 10px 8px 14px; min-height: 150px; }
+.cable { display: grid; align-content: center; justify-items: center; position: relative; }
+.cable svg { width: 160px; height: 90px; display: block; overflow: visible; }
+.cable path { fill: none; stroke: var(--red); stroke-width: 6; }
+.cable .plug { stroke-width: 5; }
+.cable .end { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.out .cable path { stroke: var(--soft); }
+.out .left { transform: rotate(16deg); transform-origin: 0 45px; }
+.out .right { transform: rotate(-16deg) ; transform-origin: 160px 45px; }
+.cable .run { min-width: 108px; justify-content: center; padding: 0 14px; }
+.demo-end { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; min-height: 44px; }
+.demo-end p { margin-right: auto; }
+.how .letters { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 3px; }
+.letters li { width: 28px; text-align: center; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.letters b { display: block; font: 400 17px/30px "Commit Mono", ui-monospace, monospace; color: var(--ink); background: var(--sheet); border-bottom: 4px solid var(--of); }
+.letters .gone b { color: var(--soft); text-decoration: line-through; opacity: 0.6; }
+@media (max-width: 760px) {
+  .how article { padding: 20px 16px 72px; }
+  .how h1 { font-size: 30px; }
+  .demo { grid-template-columns: minmax(0, 1fr); margin-top: 22px; }
+  .pad .cm-editor .cm-content { min-height: 76px; }
+  .cable { height: 100px; }
+  .cable svg { position: absolute; transform: rotate(90deg); width: 100px; height: 56px; left: 20px; top: 22px; }
+  .cable .run, .demo-end button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .cable .end { transition: none; } }
