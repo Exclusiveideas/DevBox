@@ -25,3 +25,4 @@ export const Download = draw("M10 3.5V13M6 9.5l4 4 4-4M4 13v3.5h12V13");
 export const Copy = draw("M7 7h9v9H7zM13 7V4H4v9h3");
 export const People = draw("M7.5 9.5a3 3 0 100-6 3 3 0 000 6zM2 16.5c0-3 2.4-4.5 5.5-4.5s5.5 1.5 5.5 4.5M13 4a3 3 0 010 5.2M15 12.4c1.9.6 3 2 3 4.1");
 export const Pause = draw("M7 5v10M13 5v10");
+export const Clock = draw("M10 17a7 7 0 100-14 7 7 0 000 14zM10 6v4l3 2");

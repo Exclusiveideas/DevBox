@@ -26,7 +26,16 @@ test("random typing, switching, moving and deleting never loses or misplaces a l
       const mine = model.get(id)!;
       const paths = [...mine.keys()];
       const path = paths[roll(paths.length)];
-      switch (roll(12)) {
+      switch (roll(13)) {
+        case 6: { // Back to an earlier version, and perhaps on again.
+          const [version] = await work.keep.versions.list(id);
+          if (!version) break;
+          const files = await work.keep.versions.files(version);
+          const { undo } = work.restore(files);
+          if (roll(2)) undo();
+          else model.set(id, new Map(files));
+          break;
+        }
         case 0: {
           const fresh = `f${roll(4)}/n${step}.js`;
           work.add(new Map([[fresh, `${step}`]]));

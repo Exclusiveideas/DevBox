@@ -1,5 +1,6 @@
 import type { Content } from "../../project/files.ts";
 import type { Log, Logged } from "./live.ts";
+import { Versions } from "./versions.ts";
 
 // Everything is kept in this browser, in IndexedDB: one record for each project,
 // and one for each file, so typing in one file never rewrites another. A project that
@@ -39,8 +40,10 @@ export class Keep {
   /** Null while all is well, or the reason why the browser can't save. */
   problem: string | null = null;
   onChange = () => {};
+  readonly versions: Versions;
 
   constructor(factory: IDBFactory = indexedDB, name = "devbox") {
+    this.versions = new Versions(factory, `${name} versions`);
     this.db = new Promise((done, fail) => {
       const request = factory.open(name, 2);
       request.onupgradeneeded = ({ oldVersion }) => {
@@ -89,6 +92,7 @@ export class Keep {
     for (const path of (await this.files(project)).keys()) this.file(project, path, null);
     this.put(`p ${project}`, { store: "projects", key: project, value: null });
     await this.settled();
+    await this.versions.forget(project).catch(() => {});
   }
 
   /** Where a shared project keeps its changes. */
@@ -158,7 +162,9 @@ export class Keep {
           this.waiting.delete(name);
           this.waiting.set(name, write);
         }
-        this.problem = (error as Error | null)?.name === "QuotaExceededError" ? "This browser has no space left for DevBox" : "This browser won't let DevBox save";
+        const full = (error as Error | null)?.name === "QuotaExceededError";
+        if (full) await this.versions.clear().catch(() => {}); // they matter less than what's being written now
+        this.problem = full ? "This browser has no space left for DevBox" : "This browser won't let DevBox save";
         this.onChange();
         pause = Math.min(10_000, pause ? pause * 2 : 500);
         await new Promise((done) => setTimeout(done, pause));

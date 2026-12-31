@@ -228,6 +228,65 @@ const tests: Record<string, (visit: Visit, browser: Browser) => Promise<void>> =
     for (let i = 0; i < 50 && Object.keys(await kept()).length < Object.keys(before).length; i++) await page.waitForTimeout(100);
     assert.deepEqual(await kept(), before);
   },
+  async "an earlier version can be looked at and brought back"({ page, start, write, kept }) {
+    await start("JavaScript");
+    const before = await kept();
+    await write("let changed = 1;");
+    await page.locator(".row-name", { hasText: "main.js" }).focus();
+    await page.keyboard.press("Delete");
+    await page.locator(".note", { hasText: "Deleted main.js" }).waitFor();
+    await page.locator("button.saved").click();
+    await page.locator(".versions li").nth(1).waitFor();
+    assert.equal(await page.locator(".versions li").count(), 2);
+    await page.locator(".versions li button").last().click();
+    await page.locator(".versions .tab", { hasText: "comes back" }).waitFor();
+    await page.locator(".versions .run").click();
+    await page.locator(".note", { hasText: "Went back to" }).waitFor();
+    await page.waitForTimeout(150);
+    assert.deepEqual(await kept(), before);
+    await page.locator(".note button", { hasText: "Undo" }).click();
+    await page.waitForFunction(() => !document.querySelector(".row-name"));
+    await page.waitForTimeout(150);
+    assert.deepEqual(await kept(), {});
+  },
+  async "a mistake is marked while typing, and the mark goes when it's right"({ page, start, write, run, see }) {
+    await start("JavaScript");
+    await write("let a = 1;\nconsole.log(a;");
+    await page.locator(".wrong", { hasText: "Line 2" }).waitFor();
+    assert.equal(await page.locator(".wrong-line").innerText(), "console.log(a;");
+    await write("console.log('fine');");
+    await page.locator(".wrong").waitFor({ state: "detached" });
+    await start("Python");
+    await write("for x in range(3)\n    pass");
+    // Python has to load first, and it's Python that finds this one.
+    await page.locator(".wrong", { hasText: "expected ':'" }).waitFor({ timeout: 25_000 });
+    await write("print('still', 'runs')");
+    await page.locator(".wrong").waitFor({ state: "detached" });
+    await run();
+    await see(/still runs/, 25_000);
+  },
+  async "a file can be tidied, and it can be undone"({ page, start, write, newFile }) {
+    const text = () => page.locator(".cm-content").evaluate((editor) => [...editor.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n"));
+    const tidy = async (rough: string) => {
+      await write(rough);
+      await page.locator(".tidy").click();
+      await page.locator(".note", { hasText: "Tidied" }).waitFor();
+      return text();
+    };
+    await start("JavaScript");
+    assert.equal(await tidy("const a={b:1}\nif(a)  {a.b=2}"), "const a = { b: 1 };\nif (a) {\n  a.b = 2;\n}\n");
+    await page.locator(".note button", { hasText: "Undo" }).click();
+    assert.equal(await text(), "const a={b:1}\nif(a)  {a.b=2}");
+    for (const [name, rough, neat] of [
+      ["a.ts", "let a:number=1", "let a: number = 1;\n"], ["a.py", "def f( a ):\n  return a+1", "def f(a):\n    return a + 1\n"], ["a.sql", "select a from b", "select\n  a\nfrom\n  b\n"],
+      ["a.css", "a{b:c}", "a {\n  b: c;\n}\n"], ["a.html", "<p >hi</p >", "<p>hi</p>\n"], ["a.md", "*  one", "- one\n"], ["a.json", '{"a":1}', '{ "a": 1 }\n'],
+    ] as const) {
+      const note = page.locator(".note .quiet");
+      if (await note.count()) await note.click();
+      await newFile(name);
+      assert.equal(await tidy(rough), neat, name);
+    }
+  },
   async "two people write together, offline too, and nothing is lost"({ page, start, write, see, run, newFile }, browser) {
     await start("JavaScript");
     await write("one\ntwo\nthree");

@@ -1,4 +1,4 @@
-import { freeName, inside, limits, moves, sizeOf, type Content, type Files } from "../../project/files.ts";
+import { freeName, inside, limits, moves, same, sizeOf, type Content, type Files } from "../../project/files.ts";
 import { examples } from "../../project/examples.ts";
 import { templates } from "../../project/templates.ts";
 import { limits as roomLimits } from "../../room/change.ts";
@@ -341,6 +341,8 @@ export class Workspace {
 
   private news(news: News, mine: boolean) {
     const { room } = this.live!;
+    // The files are still as they were a moment ago.
+    if ((news.kind === "text" && !this.typing) || news.kind === "files") this.before();
     if (news.kind === "text") {
       const { file } = news;
       if (this.typing) return;
@@ -394,6 +396,33 @@ export class Workspace {
 
   // Files
 
+  /** Everything that changes the files says so first, so that there's an earlier version to go back to. */
+  private before(large = false) {
+    if (this.about) this.keep.versions.before(this.about.id, this.files, large);
+  }
+
+  /** Makes the project what it was, and returns a way back. Whatever doesn't fit in a shared project is left out. */
+  restore(files: Files): { left: string[]; undo: () => void } {
+    const { id } = this.about!;
+    const was = new Map(this.files);
+    this.before(true);
+    const undo = () => void (this.about?.id === id && this.restore(was));
+    if (this.live) {
+      const { room } = this.live;
+      for (const [path, file] of room.files) if (!files.has(path)) room.move(file, null);
+      return { left: this.addTogether(new Map([...files].filter(([path, content]) => !same(this.files.get(path), content)))), undo };
+    }
+    const changed = [...new Set([...was.keys(), ...files.keys()])].filter((path) => !same(was.get(path), files.get(path)));
+    this.files = new Map(files);
+    for (const path of changed) this.store(path, files.get(path) ?? null);
+    const about = this.about!;
+    const tabs = about.tabs.filter((path) => files.has(path));
+    const active = about.active && files.has(about.active) ? about.active : (tabs[0] ?? firstOf(files));
+    this.setAbout({ ...about, active, tabs: active && !tabs.includes(active) ? [...tabs, active] : tabs });
+    for (const path of changed) this.tellText({ path, key: path, elsewhere: true, patches: null });
+    return { left: [], undo };
+  }
+
   /** Someone typed in a file. The path comes from the editor's own text, never from what's on screen. */
   type(project: string, key: string, content: string, edits?: { from: number; to: number; insert: string }[]) {
     if (this.about?.id !== project) return;
@@ -401,6 +430,7 @@ export class Workspace {
       const { room } = this.live;
       const file = room.file(key);
       if (!file) return;
+      this.before();
       this.typing = true;
       if (edits) room.edit(file, edits);
       if (!edits || file.text.length !== content.length) room.fill(file, content);
@@ -411,6 +441,7 @@ export class Workspace {
     }
     const path = key;
     if (!this.files.has(path)) return;
+    this.before();
     (this.files as Map<string, Content>).set(path, content);
     this.store(path, content);
     this.tellText({ path, key, elsewhere: false, patches: null });
@@ -418,6 +449,7 @@ export class Workspace {
 
   /** Adds or replaces files. Returns the ones that don't fit. */
   add(added: Files): string[] {
+    this.before([...added.keys()].some((path) => this.files.has(path)));
     if (this.live) return this.addTogether(added);
     const files = new Map(this.files);
     let total = [...files.values()].reduce((sum, content) => sum + sizeOf(content), 0);
@@ -461,6 +493,7 @@ export class Workspace {
 
   move(from: string, to: string) {
     const changes = moves(this.files, from, to);
+    this.before();
     if (this.live) {
       const { room } = this.live;
       const files = [...changes].map(([path, next]) => [room.files.get(path)!, next] as const);
@@ -488,6 +521,7 @@ export class Workspace {
 
   /** Deletes a file or a folder, and returns a way to bring it back. */
   delete(place: string): () => void {
+    this.before(true);
     if (this.live) {
       const { room } = this.live;
       const gone = inside(this.files, place).map((path) => [path, room.files.get(path)!] as const);

@@ -1,4 +1,5 @@
 import { isSay, type Entry, type Say, type Start } from "../../project/say.ts";
+import type { Wrong } from "../../project/wrong.ts";
 import { kindOf, type Target } from "../../project/what-runs.ts";
 import { buildPage } from "./page.ts";
 import { serve, workerCode } from "./parts.ts";
@@ -179,6 +180,22 @@ export class Runner {
     this.changed();
   }
 
+  /**
+   * Asks Python itself whether it can read a file, without running it. The answer goes to `onPython`,
+   * and it only comes once Python is ready.
+   */
+  check(path: string, source: string) {
+    this.checks++;
+    const check = { id: this.checks, path, source };
+    void this.box().then(() => {
+      if (check.id !== this.checks) return;
+      this.frame!.contentWindow!.postMessage({ check }, "*");
+      if (!this.busy) this.warm("py");
+    }, () => {});
+  }
+  private checks = 0;
+  onPython: (path: string, source: string, wrong: Wrong | null) => void = () => {};
+
   private halt() {
     this.frame?.contentWindow?.postMessage({ stop: true }, "*");
   }
@@ -215,6 +232,11 @@ export class Runner {
   private hear = ({ source, data }: MessageEvent) => {
     if (typeof data !== "object" || data === null) return;
     if (source === this.frame?.contentWindow && data.parts instanceof MessagePort) return serve(data.parts);
+    if (source === this.frame?.contentWindow && data.checked?.id === this.checks) {
+      const { path, source: text, wrong } = data.checked;
+      const known = typeof wrong?.message === "string" && Number.isInteger(wrong.line) ? { message: wrong.message.slice(0, 200), line: wrong.line, column: Number(wrong.column) || 1 } : null;
+      return this.onPython(path, text, known);
+    }
     if (!isSay(data.say)) return;
     if (source === this.frame?.contentWindow) {
       if (data.run === this.run && this.busy) this.take(data.say);

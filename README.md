@@ -17,6 +17,24 @@ the same project stay in step.
 Clearing the browser's data clears your projects, so download the ones you care about.
 A project comes in and goes out as a zip file.
 
+DevBox also keeps earlier versions by itself: one when you start changing a project, and one
+every five minutes while you go on. You see what's different before you go back, and going
+back can be undone. The versions have a database of their own, and files that didn't change
+are kept once. They get further apart as they get older, and if the browser runs out of
+space, they go first.
+
+### While you type
+
+The first mistake in the file is underlined, with its line and the reason below the code.
+JavaScript, TypeScript, JSON and CSS are checked on the page. Python is asked about its own
+files: the copy that's kept ready for the next run reads yours without running it.
+
+**Tidy** puts the lines and spaces in order with [Prettier](https://prettier.io),
+[Ruff](https://docs.astral.sh/ruff) for Python, and
+[SQL Formatter](https://github.com/sql-formatter-org/sql-formatter). They only download when
+you use them. A tidied file changes in many small places, not as a whole, so other people's
+cursors stay where they were.
+
 ### Writing together
 
 **Share** gives you a link, and up to 8 people can work in the project at once. You see each

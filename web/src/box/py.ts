@@ -48,6 +48,29 @@ export function warmPython(): Promise<PyodideInterface> {
   return ready;
 }
 
+export type Check = { id: number; path: string; source: string };
+
+/** Reads a program without running it. */
+export async function checkPython(source: string): Promise<{ line: number; column: number; message: string } | null> {
+  const py = await warmPython();
+  const check = py.runPython(`
+import warnings
+def _check(source):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            compile(source, "check", "exec", dont_inherit=True)
+    except SyntaxError as error:
+        return f"{error.lineno or 1} {error.offset or 1} {error.msg}"
+    except (ValueError, RecursionError, MemoryError):
+        pass
+    return ""
+_check
+`, { globals: py.toPy({}) }) as (source: string) => string;
+  const [, line, column, message] = /^(\d+) (-?\d+) ([^]*)$/.exec(check(source)) ?? [];
+  return line ? { line: Number(line), column: Math.max(1, Number(column)), message: message! } : null;
+}
+
 const runner = `
 import os, runpy, sys, traceback
 def _devbox(path, home):
