@@ -24,7 +24,7 @@ export class Tape {
   /** The room as it was at some steps, so that going back doesn't start from nothing. */
   private stills: { done: number; room: Room }[] = [];
   length = 0;
-  /** Everyone who was there, in the order they came. */
+  /** Everyone who wrote or ran something, in the order they began. */
   people: string[] = [];
   stretches: Stretch[] = [];
   runs: Ran[] = [];
@@ -33,18 +33,21 @@ export class Tape {
     const names = new Map<string, string>();
     // A person's name comes after their first changes when they made the room.
     for (const [, change] of history) if (change.t === "who" && !names.has(change.site)) names.set(change.site, change.name);
-    const began = history.findIndex(([, change]) => change.t === "who");
+    // Whoever made the room sent what they had first, and then their name, if they gave one.
+    const [start, { site: maker }] = history[0] ?? [0, { site: "" }];
+    const named = history.findIndex(([at, change]) => change.t === "who" && change.site === maker && at < start + 1000);
+    const began = named >= 0 ? named : history.findLastIndex(([at, change]) => at === start && change.site === maker);
     let last = 0;
     let time = 0;
     history.forEach(([at, change], n) => {
       const who = names.get(change.site) ?? "Someone";
       if (change.t === "who") {
         names.set(change.site, change.name);
-        if (!this.people.includes(change.name)) this.people.push(change.name);
       } else if (n > began) {
         // Its length is about how long it took, so a pasted page doesn't get longer than a letter.
         time += Math.min(pause.most, Math.max(pause.least, last ? at - last : 0));
         last = at;
+        if (!this.people.includes(who)) this.people.push(who);
         const before = this.stretches.at(-1);
         if (change.t === "ran") this.runs.push({ time, who, path: change.path, ok: change.ok });
         else if (before?.who === who) before.to = time;
