@@ -1,0 +1,83 @@
+*, ::before, ::after { box-sizing: border-box; }
+html { height: 100%; background: var(--ground); color: var(--ink); font: 400 15px/1.45 Barlow, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+body { height: 100%; margin: 0; overflow: hidden; }
+#root { height: 100%; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; opacity: 0.45; }
+input { border-radius: 0; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+h2, h3, p, ul, dl, dd, figure, pre { margin: 0; padding: 0; }
+ul { list-style: none; }
+code, pre { font-family: "Commit Mono", ui-monospace, monospace; }
+a, .link { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover, .link:hover { text-decoration-thickness: 2px; }
+.icon { width: 20px; height: 20px; flex: none; display: block; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.plain, .quiet, .run { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; white-space: nowrap; }
+.plain { padding: 0 12px; background: var(--raised); }
+.plain:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--soft); }
+.quiet { width: 34px; justify-content: center; color: var(--soft); flex: none; }
+.quiet:hover { color: var(--ink); background: var(--raised); }
+.run, .danger { background: var(--go); color: var(--on-go); font-weight: 600; padding: 0 16px 0 10px; min-height: 38px; }
+.run:hover:not(:disabled), .danger:hover { box-shadow: inset 0 0 0 2px var(--on-go); }
+.run span { overflow: hidden; text-overflow: ellipsis; }
+.run.stop { background: none; color: var(--ink); box-shadow: inset 0 0 0 3px var(--red); }
+.run.stop:hover { background: var(--raised); box-shadow: inset 0 0 0 3px var(--red); }
+.empty { color: var(--soft); padding: 12px 16px; max-width: 44ch; }
+.empty .link { color: var(--ink); }
+.middle { margin: auto; text-align: center; }
+.sorry .run { padding: 0 16px; }
+.sorry { height: 100%; display: grid; align-content: center; justify-items: start; gap: 16px; padding: 24px; max-width: 560px; margin: auto; }
+.sorry h1 { font-size: 28px; line-height: 1.15; margin: 0; }
+
+.app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / var(--files) 9px minmax(0, 1fr) 9px var(--result); }
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 9px 16px 9px 12px; }
+.logo { display: flex; align-items: center; position: relative; height: 38px; padding: 0 12px 0 14px; font: 400 23px/1 "Barlow Semi Condensed", sans-serif; letter-spacing: 0.01em; }
+.logo svg { position: absolute; left: 0; top: 0; height: 38px; width: 38px; fill: none; stroke: var(--red); stroke-width: 6; }
+.logo span { position: relative; padding-bottom: 2px; }
+.project-name { height: 34px; padding: 0 8px; background: none; border: 0; font-weight: 600; font-size: 16px; min-width: 60px; max-width: 28vw; field-sizing: content; text-overflow: ellipsis; }
+.project-name:hover { background: var(--raised); }
+.project-name:focus { background: var(--sheet); }
+.saved { margin-left: auto; padding: 0 12px; color: var(--soft); font-size: 14px; }
+/* Most saves take a few milliseconds. Only a slow one is worth a word. */
+.saved.busy { animation: appear 0.01s 0.6s both; }
+.saved.bad { color: var(--bad); font-weight: 600; }
+@keyframes appear { from { opacity: 0; } }
+.top .run { max-width: 260px; }
+
+.divider { cursor: col-resize; touch-action: none; position: relative; }
+.divider:hover::after, .divider:focus-visible::after, .dragging .divider:active::after { content: ""; position: absolute; inset: 0 3px 9px; background: var(--soft); }
+.divider:focus-visible { outline: none; }
+.dragging { cursor: col-resize; user-select: none; }
+.dragging iframe { pointer-events: none; }
+.parts { display: none; }
+
+@media (max-width: 1000px) {
+  .top .plain:not(.switch) { display: none; }
+  .saved:not(.bad) { font-size: 0; }
+}
+@media (max-width: 760px) {
+  .app { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .top { padding: 8px 10px; gap: 2px; }
+  .logo { padding-right: 6px; }
+  .logo span { display: none; }
+  .logo { width: 38px; padding: 0; }
+  .switch { display: none; }
+  .project-name { flex: 1 1 0; max-width: none; field-sizing: fixed; width: 0; height: 44px; }
+  .saved { display: none; }
+  .saved.bad { display: block; position: absolute; top: 56px; inset-inline: 0; background: var(--ground); z-index: 3; padding: 8px 12px; }
+  .top .quiet { width: 44px; height: 44px; }
+  .run { min-height: 44px; max-width: 46vw; }
+  .divider { display: none; }
+  .app > .files, .app > .code, .app > .result { display: none; }
+  .app[data-part="files"] > .files, .app[data-part="code"] > .code, .app[data-part="result"] > .result { display: flex; }
+  .parts { display: grid; grid-template-columns: repeat(3, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); }
+  .parts button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; color: var(--soft); position: relative; }
+  .parts button[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 3px var(--ink); }
+  .parts i { width: 9px; height: 9px; background: var(--red); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .result, .run { transition: border-color 0.15s, background-color 0.15s; }
+}

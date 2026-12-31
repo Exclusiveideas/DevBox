@@ -1,98 +1,85 @@
 # DevBox
-![Screenshot (208)](https://github.com/user-attachments/assets/832af665-b770-4404-aa36-a914558f4cbd)
 
-**DevBox** is a powerful web-based code editor designed to support over 20 popular programming languages. With a user-friendly interface, integrated terminal, and the ability to render HTML previews, DevBox aims to enhance your development workflow.
+![DevBox with a small web page open: the files, the code, and the page running beside it](docs/devbox.webp)
 
-DevBox [Server](https://github.com/Exclusiveideas/devbox-server) application.
+A code editor in the browser. Write a web page, JavaScript, TypeScript, Python or SQL,
+and run it on the spot, on a laptop or a phone. There's no account, and the code runs on
+your own device.
 
-## Features
+## How it works
 
-### Language Support
+### Your files
 
-DevBox supports the following languages:
-- JavaScript
-- TypeScript
-- Python
-- Java
-- C#
-- C++
-- PHP
-- Go
-- Ruby
-- Swift
-- Rust
-- HTML
-- CSS
-- JSON
-- YAML
-- Markdown
-- SQL
-- Shell scripting (bash)
-- XML
-- R
-- CoffeeScript
-- GraphQL
-- LESS (CSS Preprocessor)
-- SCSS (CSS Preprocessor)
+Files are kept in your browser, in IndexedDB. Each letter goes to the file it was typed
+in, never to "the open file", so switching files quickly can't mix them up. Two tabs with
+the same project stay in step.
 
-### Code Compilation
+Clearing the browser's data clears your projects, so download the ones you care about.
+A project comes in and goes out as a zip file.
 
-DevBox can compile code written in the above languages, providing instant feedback within the integrated terminal.
+### Your code
 
-### HTML Rendering
+| You write | What runs it |
+| --- | --- |
+| HTML, CSS | The browser. The page updates as you type. |
+| JavaScript | A worker. Packages from npm load from [esm.sh](https://esm.sh). |
+| TypeScript | The same, after [Sucrase](https://github.com/alangpierce/sucrase) removes the types. They aren't checked. |
+| Python | [Pyodide](https://pyodide.org), which is Python 3.14 built for the browser. Packages such as NumPy load from jsDelivr. |
+| SQL | [SQLite](https://sql.js.org), with an empty database for each run |
 
-DevBox allows you to render HTML files directly within the app, enabling you to see your changes in real time.
+Code runs in a frame that the browser treats as another website, so it can't read your
+projects or anything else DevBox keeps.
 
-### User-Friendly Interface
+**Stop always works.** Python, SQL and scripts run in a worker, which can be ended from
+outside. A page can't, because an endless loop in it would freeze the whole tab. So DevBox
+adds a small check to each loop in a page, and a loop that runs too long ends with a
+message that names its line.
 
-The app features a UI-friendly interface with an easy-to-use file system, making it simple to navigate and manage your projects.
+**Programs can wait for you to type.** Python's `input()` has to stop the program until
+there's an answer, and a browser has no simple way to do that. The program asks the server
+for the next line and waits for the reply. The line you type goes to the server and
+straight back to your program, and isn't stored. It's the only thing you write that leaves
+your device.
 
-### Integrated Terminal
+## The code
 
-The integrated terminal in DevBox supports the following commands:
-- `clear`: Clears the terminal.
-- `compile`: Compiles the code of the active (open) file and displays the result in the terminal.
-- `render /path`: Renders the HTML file at the specified path. Note: Only HTML files can be rendered at the moment. Tip: Start the path from the top directory `/`, e.g., `render /folder1/xxx.html`.
+| Folder | What it holds |
+| --- | --- |
+| `project/` | Files, search, zip, and what runs what. It knows nothing about the screen. |
+| `web/` | The editor, in React and [CodeMirror](https://codemirror.net). `web/src/box/` is what runs your code. |
+| `server/` | Sends the pages, and passes on what you type. It uses no packages. |
+| `test/` | Random edits, and visits in a real browser. |
 
-### Additional Features
+## Run it
 
-- **Themes**: DevBox offers several themes to personalize your coding environment.
-- **Text Search**: Easily search through your code with the integrated text search feature.
-- **Pair Programming**: Currently being integrated, this feature will allow real-time collaboration with others on your code.
+You need Node 22.18 or later.
 
-## Getting Started
-
-### Installation
-
-To start using DevBox, clone the repository and install the necessary dependencies:
-
-```bash
-git clone https://github.com/yourusername/devbox.git
-cd devbox
+```sh
 npm install
-
+npm run dev
 ```
-### Running the App
 
-To run the app locally, use the following command:
+Open `http://localhost:3000`.
 
-bash
+## Test it
+
+```sh
+npm test          # random typing, switching, moving and deleting, compared with a model
+npm run build
+npx playwright-core install --only-shell chromium
+npm run browser   # uses DevBox like a visitor, in a real browser
 ```
-npm start
-```
-Open your browser and navigate to http://localhost:3000 to start coding with DevBox.
 
-## Contributing
-We welcome contributions to DevBox! To contribute, please follow these steps:
+The browser tests stop endless loops, try to reach DevBox's files from inside a program,
+and replace the server while a program waits for typing.
 
-- Fork the repository.
-- Create a new branch: git checkout -b my-feature-branch.
-- Make your changes and commit them: git commit -m 'Add some feature'.
-- Push to the branch: git push origin my-feature-branch.
-- Submit a pull request.
+## Put it online
 
-## License
-DevBox is open source and distributed under the MIT License.
+Any server that runs the `Dockerfile` will do. It keeps nothing, so there's no folder to
+back up. A proxy in front must allow a request to wait for 25 seconds, or set `PATIENCE`
+to fewer milliseconds.
 
-## Contact
-For any questions or feedback, please open an issue on GitHub or reach out to me on [Linkedln](https://www.linkedin.com/in/muftau/).
+## The first version
+
+I built the first DevBox in 2024 with Next.js, and a second server that ran everyone's
+code. This one replaces it. The old one is in this repository's history.

@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright-core install --with-deps --only-shell chromium
+      # A real browser and the real server, used the way a visitor uses them.
+      - run: npm run browser
+      - run: docker build -t devbox .
+      - run: |
+          docker run -d --name app -p 3000:3000 devbox
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://localhost:3000/healthz
