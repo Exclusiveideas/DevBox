@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { templates } from "../../project/templates.ts";
+import { examples } from "../../project/examples.ts";
+import { templates, type Template } from "../../project/templates.ts";
 import { Close, Copy, Download, Trash, Upload } from "./icons.tsx";
 import { themes, type Look } from "./look.ts";
 import type { Workspace } from "./workspace.ts";
@@ -28,14 +29,19 @@ function ago(time: number): string {
 export function Projects({ work, onOpen, onZip, onDownload, onClose }: { work: Workspace; onDownload: () => void; onOpen: (act: () => void) => void; onZip: (file: File) => void; onClose: () => void }) {
   const [sure, setSure] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const list = (some: Template[]) => (
+    <div className="templates">
+      {some.map(({ id, name, about }) => (
+        <button key={id} onClick={() => onOpen(() => work.create(id === "empty" ? "Untitled" : name, id))}><b>{name}</b><span>{about}</span></button>
+      ))}
+    </div>
+  );
   return (
     <Dialog title="Projects" onClose={onClose}>
-      <h3>Start something new</h3>
-      <div className="templates">
-        {templates.map(({ id, name, about }) => (
-          <button key={id} onClick={() => onOpen(() => work.create(id === "empty" ? "Untitled" : name, id))}><b>{name}</b><span>{about}</span></button>
-        ))}
-      </div>
+      <h3>Start from a project</h3>
+      {list(examples)}
+      <h3>Start in a language</h3>
+      {list(templates)}
       <div className="zips">
         <button className="plain" onClick={() => picker.current!.click()}><Upload />Open a zip file</button>
         <button className="plain" onClick={onDownload}><Download />Download this project</button>
